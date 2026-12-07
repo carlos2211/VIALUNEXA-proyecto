@@ -18,6 +18,11 @@ para que el equipo y los docentes vean siempre la última versión.
 Cada servicio se construye, despliega y escala por separado: un cambio solo en `api/` no
 redespliega el frontend, y viceversa.
 
+> `vialunexa-api` es el **primer servicio** del backend (catálogo de tarifas y tipos de servicio).
+> Los demás microservicios (gateway, usuarios, flota y reservas) están diseñados en
+> [ARQUITECTURA.md](ARQUITECTURA.md) y se agregan aquí con el mismo esquema (Dockerfile propio +
+> un servicio en `render.yaml`) a medida que se implementan.
+
 **¿Qué versión está publicada?** El pie de página de la app muestra el commit y la fecha de
 compilación, y si la API está en línea. La API responde lo mismo en `/api/version`.
 
