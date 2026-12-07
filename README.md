@@ -4,9 +4,10 @@ Plataforma web (mobile-first) de reservas de traslados privados y servicios de c
 Proyecto del Grupo 19 (Alberto Diaz, Carlos Orrego y Enzo Meschi) para Taller Aplicado de Software (TSY2201), Duoc UC.
 
 > **Estado actual:** prototipo de frontend. Los datos y las sesiones se guardan en el navegador (localStorage).
-> La API REST (Java + Spring Boot), la base de datos (Oracle Cloud) y el despliegue en AWS se agregan en las semanas 5 a 7.
-> Ya existe la base de la API en [`api/`](api/) y un servidor de avance con despliegue continuo
-> (Docker + GitHub Actions + Render): ver [DESPLIEGUE.md](DESPLIEGUE.md).
+> El backend se organiza en **microservicios Spring Boot** con un API Gateway y Oracle Cloud:
+> ver [ARQUITECTURA.md](ARQUITECTURA.md) (servicios, comunicación y estado de cada uno).
+> Hoy está desplegado el primer servicio (`api/`, catálogo de tarifas y servicios) junto al frontend,
+> con despliegue continuo (Docker + GitHub Actions + Render): ver [DESPLIEGUE.md](DESPLIEGUE.md).
 
 ## Requisitos
 
