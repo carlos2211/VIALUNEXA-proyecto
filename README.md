@@ -6,8 +6,9 @@ Proyecto del Grupo 19 (Alberto Diaz, Carlos Orrego y Enzo Meschi) para Taller Ap
 > **Estado actual:** prototipo de frontend. Los datos y las sesiones se guardan en el navegador (localStorage).
 > El backend se organiza en **microservicios Spring Boot** con un API Gateway y Oracle Cloud:
 > ver [ARQUITECTURA.md](ARQUITECTURA.md) (servicios, comunicación y estado de cada uno).
-> Hoy está desplegado el primer servicio (`api/`, catálogo de tarifas y servicios) junto al frontend,
-> con despliegue continuo (Docker + GitHub Actions + Render): ver [DESPLIEGUE.md](DESPLIEGUE.md).
+> Los microservicios están en [`services/`](services/) (gateway, usuarios, catálogo, flota y reservas),
+> cada uno con sus pruebas, su Dockerfile y su despliegue continuo (Docker + GitHub Actions + Render):
+> ver [DESPLIEGUE.md](DESPLIEGUE.md). El frontend se conecta a ellos en la semana 7.
 
 ## Requisitos
 

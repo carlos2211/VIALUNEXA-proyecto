@@ -1,29 +1,140 @@
-# Render Blueprint · VIALUNEXA
-# Crea dos servicios independientes, cada uno en su propio contenedor Docker.
-# Render vuelve a desplegar cada uno automáticamente en cada push a "main",
-# solo después de que pasan las verificaciones de GitHub Actions (CI).
+# Render Blueprint · VIALUNEXA (microservicios)
+# Seis servicios independientes, cada uno en su propio contenedor Docker. Cada uno se vuelve a
+# desplegar automáticamente en cada push a "main" que cambie su carpeta, solo después de que
+# pasan las verificaciones de GitHub Actions (CI).
 #
-# Si Render asigna otra URL (por ejemplo, porque el nombre ya existe),
-# actualiza VITE_API_URL y CORS_ORIGINS con las URLs reales.
+# Si Render asigna otras URLs (por ejemplo, porque el nombre ya existe), actualiza las variables
+# *_URL, JWKS_URL, CORS_ORIGINS y VITE_API_URL con las URLs reales.
+# Sin DB_URL, cada servicio usa H2 en memoria (los datos se pierden al reiniciar): configura
+# Oracle Autonomous Database (Oracle Cloud) con DB_URL, DB_USER y DB_PASSWORD.
+
 services:
-  # -------------------------------------------------------------- API
+  # -------------------------------------------------------------- API Gateway (única entrada)
   - type: web
-    name: vialunexa-api
+    name: vialunexa-gateway
     runtime: docker
     plan: free
     region: virginia
     branch: main
-    dockerfilePath: ./api/Dockerfile
-    dockerContext: ./api
+    dockerfilePath: ./services/gateway/Dockerfile
+    dockerContext: ./services/gateway
     healthCheckPath: /actuator/health
     autoDeployTrigger: checksPass
-    # Solo se redespliega si cambia el código de la API
     buildFilter:
-      paths:
-        - api/**
+      paths: ["services/gateway/**"]
     envVars:
+      - key: USUARIOS_URL
+        value: https://vialunexa-usuarios.onrender.com
+      - key: CATALOGO_URL
+        value: https://vialunexa-catalogo.onrender.com
+      - key: FLOTA_URL
+        value: https://vialunexa-flota.onrender.com
+      - key: RESERVAS_URL
+        value: https://vialunexa-reservas.onrender.com
+      - key: JWKS_URL
+        value: https://vialunexa-usuarios.onrender.com/.well-known/jwks.json
       - key: CORS_ORIGINS
         value: https://vialunexa-web.onrender.com,http://localhost:5173
+
+  # -------------------------------------------------------------- usuarios-service
+  - type: web
+    name: vialunexa-usuarios
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    dockerfilePath: ./services/usuarios/Dockerfile
+    dockerContext: ./services/usuarios
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths: ["services/usuarios/**"]
+    envVars:
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: JWT_PRIVATE_KEY
+        sync: false
+      - key: JWT_PUBLIC_KEY
+        sync: false
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+
+  # -------------------------------------------------------------- catalogo-service
+  - type: web
+    name: vialunexa-catalogo
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    dockerfilePath: ./services/catalogo/Dockerfile
+    dockerContext: ./services/catalogo
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths: ["services/catalogo/**"]
+    envVars:
+      - key: JWKS_URL
+        value: https://vialunexa-usuarios.onrender.com/.well-known/jwks.json
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+
+  # -------------------------------------------------------------- flota-service
+  - type: web
+    name: vialunexa-flota
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    dockerfilePath: ./services/flota/Dockerfile
+    dockerContext: ./services/flota
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths: ["services/flota/**"]
+    envVars:
+      - key: JWKS_URL
+        value: https://vialunexa-usuarios.onrender.com/.well-known/jwks.json
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+
+  # -------------------------------------------------------------- reservas-service
+  - type: web
+    name: vialunexa-reservas
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: main
+    dockerfilePath: ./services/reservas/Dockerfile
+    dockerContext: ./services/reservas
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths: ["services/reservas/**"]
+    envVars:
+      - key: JWKS_URL
+        value: https://vialunexa-usuarios.onrender.com/.well-known/jwks.json
+      - key: CATALOGO_URL
+        value: https://vialunexa-catalogo.onrender.com
+      - key: FLOTA_URL
+        value: https://vialunexa-flota.onrender.com
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
 
   # -------------------------------------------------------------- Frontend
   - type: web
@@ -36,14 +147,12 @@ services:
     dockerContext: .
     healthCheckPath: /healthz
     autoDeployTrigger: checksPass
-    # Los cambios que solo tocan la API no redespliegan el frontend
     buildFilter:
       ignoredPaths:
-        - api/**
+        - services/**
         - "**/*.md"
     envVars:
       - key: VITE_API_URL
-        value: https://vialunexa-api.onrender.com
-      # Se pide al crear el Blueprint; no se guarda en el repositorio
+        value: https://vialunexa-gateway.onrender.com
       - key: VITE_GOOGLE_MAPS_KEY
         sync: false

@@ -1,29 +1,72 @@
-# VIALUNEXA · entorno local con contenedores
+# VIALUNEXA · microservicios en contenedores
 #
-#   docker compose --env-file .env.local up --build          -> como en producción
-#       Frontend: http://localhost:8080   API: http://localhost:8081
+#   docker compose --env-file .env.local up --build
+#       Frontend: http://localhost:8080   ·   API Gateway: http://localhost:8090
 #
-#   docker compose --env-file .env.local --profile dev up api dev   -> desarrollo en vivo
+#   docker compose --env-file .env.local --profile dev up --build gateway usuarios catalogo flota reservas dev
 #       Frontend con recarga instantánea: http://localhost:5173
+#
+# Dentro de la red de Compose cada servicio se llama por su nombre (http://flota:8083).
+# Sin DB_URL, cada servicio usa H2 en memoria en modo Oracle (los datos se pierden al reiniciar).
+x-java: &java
+  restart: unless-stopped
+  environment: &java-env
+    JWKS_URL: http://usuarios:8082/.well-known/jwks.json
+
 services:
-  api:
-    build: ./api
-    ports:
-      - "8081:8081"
+  usuarios:
+    <<: *java
+    build: ./services/usuarios
     environment:
-      PORT: "8081"
+      <<: *java-env
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:-}
+
+  catalogo:
+    <<: *java
+    build: ./services/catalogo
+
+  flota:
+    <<: *java
+    build: ./services/flota
+    volumes:
+      - flota-archivos:/app/archivos
+    environment:
+      <<: *java-env
+      ARCHIVOS_DIR: /app/archivos
+
+  reservas:
+    <<: *java
+    build: ./services/reservas
+    environment:
+      <<: *java-env
+      CATALOGO_URL: http://catalogo:8081
+      FLOTA_URL: http://flota:8083
+
+  gateway:
+    <<: *java
+    build: ./services/gateway
+    ports:
+      - "8090:8090"
+    environment:
+      <<: *java-env
+      USUARIOS_URL: http://usuarios:8082
+      CATALOGO_URL: http://catalogo:8081
+      FLOTA_URL: http://flota:8083
+      RESERVAS_URL: http://reservas:8084
       CORS_ORIGINS: http://localhost:8080,http://localhost:5173
+    depends_on: [usuarios, catalogo, flota, reservas]
 
   web:
     build:
       context: .
       args:
-        VITE_API_URL: http://localhost:8081
+        VITE_API_URL: http://localhost:8090
         VITE_GOOGLE_MAPS_KEY: ${VITE_GOOGLE_MAPS_KEY:-}
     ports:
       - "8080:8080"
-    depends_on:
-      - api
+    depends_on: [gateway]
 
   # Desarrollo: Vite dentro de un contenedor, con el código montado (cambios al instante)
   dev:
@@ -37,6 +80,8 @@ services:
       - .:/app
       - /app/node_modules
     environment:
-      VITE_API_URL: http://localhost:8081
-      # En Windows/macOS los cambios del disco montado se detectan por sondeo
+      VITE_API_URL: http://localhost:8090
       VITE_USE_POLLING: "true"
+
+volumes:
+  flota-archivos:

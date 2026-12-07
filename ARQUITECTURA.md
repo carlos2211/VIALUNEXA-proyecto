@@ -9,7 +9,7 @@
 > Spring Security con JWT y BCrypt, Oracle Cloud, Amazon S3, correo SMTP, Docker y staging en AWS
 > con Azure como respaldo.
 >
-> Última actualización: 07-12-2026 · Grupo 19 · **Propuesta para validar por el equipo**
+> Última actualización: 07-12-2026 · Grupo 19
 
 ## 1. Qué cambia respecto de la Propuesta (semana 2)
 
@@ -178,7 +178,7 @@ flowchart TB
 | Servicio | Puerto local | Carpeta |
 |---|---|---|
 | Frontend (nginx) | 8080 | `/` |
-| catalogo-service | 8081 | `api/` (hoy `vialunexa-api`; se moverá a `services/catalogo`) |
+| catalogo-service | 8081 | `services/catalogo` |
 | usuarios-service | 8082 | `services/usuarios` |
 | flota-service | 8083 | `services/flota` |
 | reservas-service | 8084 | `services/reservas` |
@@ -199,17 +199,17 @@ flowchart TB
 
 | Componente | Implementado | Desplegado | Observaciones |
 |---|---|---|---|
-| Frontend | ✅ Sí | ✅ Render | Todas las pantallas funcionan con datos en el navegador (prototipo). |
-| catalogo-service (`vialunexa-api`) | 🟡 Parcial | ✅ Render | Expone tarifas y tipos de servicio con datos fijos; falta Oracle y la edición de tarifas. |
-| api-gateway | ⬜ No | ⬜ No | Planificado (semana 6). |
-| usuarios-service | ⬜ No | ⬜ No | Planificado (semana 6). Hoy el inicio de sesión es local en el navegador. |
-| flota-service | ⬜ No | ⬜ No | Planificado (semana 7). La lógica de documentos existe en el frontend. |
-| reservas-service | ⬜ No | ⬜ No | Planificado (semana 7). La cotización y la asignación existen en el frontend. |
-| Oracle Autonomous Database | 🟡 Modelo listo | ⬜ No | Script de la semana 4; falta dividirlo por esquema y crearlo en Oracle Cloud. |
+| Frontend | ✅ Sí | ✅ Render | Las pantallas aún usan datos en el navegador; se conectan al gateway en la semana 7. |
+| api-gateway | ✅ Sí (4 pruebas) | ⏳ Al integrar el PR | Rutas a los 4 servicios, validación del JWT y CORS. |
+| usuarios-service | ✅ Sí (7 pruebas) | ⏳ Al integrar el PR | Registro, login con BCrypt, JWT RS256 y clave pública (JWKS). |
+| catalogo-service | ✅ Sí (5 pruebas) | ⏳ Al integrar el PR | Tarifas con historial (admin) y tipos de servicio; reemplaza a `vialunexa-api`. |
+| flota-service | ✅ Sí (5 pruebas) | ⏳ Al integrar el PR | Fichas, vehículos, documentos, revisión y habilitación. Archivos en disco local: falta el adaptador de Amazon S3. |
+| reservas-service | ✅ Sí (9 pruebas) | ⏳ Al integrar el PR | Cotización, reservas, asignación validada con flota y sin traslape, estados, soporte. Correos simulados: falta el adaptador SMTP. |
+| Oracle Autonomous Database | 🟡 Migraciones listas | ⬜ No | Cada servicio crea su esquema con Flyway; probado en H2 modo Oracle. Falta crear los usuarios en Oracle Cloud y configurar `DB_URL`. |
 
-> Lo desplegado hoy acredita la **infraestructura** (contenedores, CI y despliegue independiente).
-> La **separación del backend en microservicios** está diseñada en este documento y se construye en
-> las semanas 6 a 8.
+> Los cinco servicios se probaron juntos a través del gateway (flujo completo de reserva,
+> documentos, asignación, viaje, soporte y tarifas: 21 verificaciones) y con flota-service apagado
+> (la asignación responde 503 en menos de 1 s y la reserva no queda a medias).
 
 ## 9. Plan de construcción
 
