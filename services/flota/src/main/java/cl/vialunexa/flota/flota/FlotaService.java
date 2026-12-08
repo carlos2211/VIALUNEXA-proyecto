@@ -189,6 +189,17 @@ public class FlotaService {
         return new Habilitacion(conductorId, conductorOk, vehiculoId, vehiculoOk, habilitado, motivo);
     }
 
+    /** Datos públicos (sin documentos ni teléfono) del conductor y, si se indica, de su vehículo */
+    @Transactional(readOnly = true)
+    public FlotaDtos.ResumenConductor resumen(long conductorId, Long vehiculoId) {
+        Conductor c = conductores.findById(conductorId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Conductor no encontrado."));
+        FlotaDtos.ResumenVehiculo v = vehiculoId == null ? null : vehiculos.findById(vehiculoId)
+            .map(x -> new FlotaDtos.ResumenVehiculo(x.getId(), x.getMarcaModelo(), x.getPatente(), x.getAnio(), x.getDescripcion()))
+            .orElse(null);
+        return new FlotaDtos.ResumenConductor(c.getId(), c.getNombre(), c.getDescripcion(), v);
+    }
+
     /** Id de conductor de un usuario (para validar que consulta su propia habilitación) */
     @Transactional(readOnly = true)
     public Long conductorIdDe(long usuarioId) {

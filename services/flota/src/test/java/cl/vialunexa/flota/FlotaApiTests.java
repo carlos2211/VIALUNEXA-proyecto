@@ -134,5 +134,13 @@ class FlotaApiTests {
         // un cliente no puede listar la flota
         mvc.perform(get("/api/conductores").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_cliente"))))
             .andExpect(status().isForbidden());
+        // pero sí ve los datos públicos del conductor asignado, sin teléfono ni documentos
+        mvc.perform(get("/api/conductores/" + ids[0] + "/resumen?vehiculo=" + ids[1])
+                .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_cliente"))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.nombre").value("Pedro Soto Díaz"))
+            .andExpect(jsonPath("$.vehiculo.patente").value("ZZZZ11"))
+            .andExpect(jsonPath("$.telefono").doesNotExist())
+            .andExpect(jsonPath("$.licencia").doesNotExist());
     }
 }

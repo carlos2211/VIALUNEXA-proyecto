@@ -54,6 +54,13 @@ public final class FlotaDtos {
         String mimeType, LocalDateTime subidoEn, String estado, String nota, String titular) {
     }
 
+    /** Datos públicos del conductor asignado y su vehículo: los ve el cliente en su reserva */
+    public record ResumenVehiculo(Long id, String marcaModelo, String patente, int anio, String descripcion) {
+    }
+
+    public record ResumenConductor(Long id, String nombre, String descripcion, ResumenVehiculo vehiculo) {
+    }
+
     /** Respuesta que usa reservas-service antes de asignar o iniciar un viaje */
     public record Habilitacion(Long conductorId, boolean conductorHabilitado, Long vehiculoId,
         Boolean vehiculoHabilitado, boolean habilitado, String motivo) {

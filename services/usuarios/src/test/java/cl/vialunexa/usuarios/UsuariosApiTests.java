@@ -43,6 +43,7 @@ class UsuariosApiTests {
         String res = mvc.perform(post("/api/auth/registro").contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.usuario.rol").value("cliente"))
+            .andExpect(jsonPath("$.usuario.creadoEn").exists())
             .andReturn().getResponse().getContentAsString();
         return JsonPath.read(res, "$.token");
     }
@@ -53,6 +54,7 @@ class UsuariosApiTests {
         var jwt = decoder.decode(token);
         assertThat(jwt.getClaimAsString("rol")).isEqualTo("cliente");
         assertThat(jwt.getClaimAsString("iss")).isEqualTo("vialunexa-usuarios");
+        assertThat(jwt.getClaimAsString("telefono")).isEqualTo("+56 9 1234 5678");
         // la contraseña se guarda cifrada con BCrypt, nunca en texto plano
         var guardado = usuarios.findByEmail("ana@correo.cl").orElseThrow();
         assertThat(guardado.getPasswordHash()).startsWith("$2").isNotEqualTo("secreta123");

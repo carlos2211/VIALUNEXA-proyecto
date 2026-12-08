@@ -40,7 +40,8 @@ public class ReservaController {
     }
 
     private static Usuario usuario(Jwt jwt) {
-        return new Usuario(Long.parseLong(jwt.getSubject()), jwt.getClaimAsString("rol"), jwt.getTokenValue());
+        return new Usuario(Long.parseLong(jwt.getSubject()), jwt.getClaimAsString("rol"), jwt.getTokenValue(),
+            jwt.getClaimAsString("nombre"), jwt.getClaimAsString("telefono"));
     }
 
     /** Cotización (pública): km por ruta + tarifa vigente */

@@ -28,7 +28,11 @@ import cl.vialunexa.reservas.reserva.ReservaDtos.ReservaResponse;
 public class ReservaService {
 
     /** Usuario autenticado (datos del JWT) */
-    public record Usuario(long id, String rol, String token) {
+    public record Usuario(long id, String rol, String token, String nombre, String telefono) {
+        public Usuario(long id, String rol, String token) {
+            this(id, rol, token, null, null);
+        }
+
         boolean esAdmin() { return "admin".equals(rol); }
         boolean esCliente() { return "cliente".equals(rol); }
         boolean esConductor() { return "conductor".equals(rol); }
