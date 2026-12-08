@@ -25,12 +25,16 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
-  api:
-    name: API · pruebas
+  servicios:
+    name: Microservicio ${{ matrix.servicio }} · pruebas
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        servicio: [gateway, usuarios, catalogo, flota, reservas]
     defaults:
       run:
-        working-directory: api
+        working-directory: services/${{ matrix.servicio }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -38,27 +42,24 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
+          cache-dependency-path: services/${{ matrix.servicio }}/pom.xml
       - run: mvn -B verify
 
   docker:
-    name: Contenedores · build
-    needs: [web, api]
+    name: Contenedor ${{ matrix.imagen }} · build
+    needs: [web, servicios]
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        imagen: [web, gateway, usuarios, catalogo, flota, reservas]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
-      - name: Imagen del frontend
-        uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v6
         with:
-          context: .
+          context: ${{ matrix.imagen == 'web' && '.' || format('services/{0}', matrix.imagen) }}
           push: false
           build-args: GIT_COMMIT=${{ github.sha }}
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,mode=max,scope=web
-      - name: Imagen de la API
-        uses: docker/build-push-action@v6
-        with:
-          context: api
-          push: false
-          cache-from: type=gha,scope=api
-          cache-to: type=gha,mode=max,scope=api
+          cache-from: type=gha,scope=${{ matrix.imagen }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.imagen }}

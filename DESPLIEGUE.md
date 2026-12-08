@@ -1,89 +1,130 @@
 # Despliegue continuo de VIALUNEXA
 
-Servidor de avance: cada cambio que se sube a la rama `main` se verifica y se publica solo,
+Servidor de avance: cada cambio que se integra a `main` se verifica y se publica solo,
 para que el equipo y los docentes vean siempre la última versión.
 
 ```
- push a main ──► GitHub Actions (CI) ──► ¿pasa? ──► Render redespliega el servicio que cambió
-                 · Frontend: lint + build          vialunexa-web  (contenedor nginx)
-                 · API: pruebas (mvn verify)       vialunexa-api  (contenedor Java 21)
-                 · Construye ambas imágenes Docker
+ push a main ──► GitHub Actions (CI) ──► ¿pasa? ──► Render redespliega solo el servicio que cambió
+                 · Frontend: lint + build
+                 · 5 microservicios: pruebas (mvn verify), en paralelo
+                 · Construye las 6 imágenes Docker
 ```
 
-| Servicio | Carpeta | Contenedor | Salud |
+La arquitectura (servicios, responsabilidades y comunicación) está en [ARQUITECTURA.md](ARQUITECTURA.md).
+
+| Servicio | Carpeta | Puerto local | Salud |
 |---|---|---|---|
-| `vialunexa-web` – frontend React | `/` | `Dockerfile` (Node → nginx) | `/healthz` |
-| `vialunexa-api` – API Spring Boot | `/api` | `api/Dockerfile` (Maven → JRE 21) | `/actuator/health` |
+| `vialunexa-web` – frontend React (nginx) | `/` | 8080 | `/healthz` |
+| `vialunexa-gateway` – API Gateway (Spring Cloud Gateway) | `services/gateway` | 8090 | `/actuator/health` |
+| `vialunexa-usuarios` – usuarios, login y JWT | `services/usuarios` | 8082 | `/actuator/health` |
+| `vialunexa-catalogo` – tarifas y tipos de servicio | `services/catalogo` | 8081 | `/actuator/health` |
+| `vialunexa-flota` – conductores, vehículos y documentos | `services/flota` | 8083 | `/actuator/health` |
+| `vialunexa-reservas` – cotización, reservas, asignación y soporte | `services/reservas` | 8084 | `/actuator/health` |
 
-Cada servicio se construye, despliega y escala por separado: un cambio solo en `api/` no
-redespliega el frontend, y viceversa.
+Cada servicio tiene su propio Dockerfile, pruebas, esquema de base de datos y despliegue:
+un cambio en `services/flota/` solo vuelve a publicar flota.
 
-> `vialunexa-api` es el **primer servicio** del backend (catálogo de tarifas y tipos de servicio).
-> Los demás microservicios (gateway, usuarios, flota y reservas) están diseñados en
-> [ARQUITECTURA.md](ARQUITECTURA.md) y se agregan aquí con el mismo esquema (Dockerfile propio +
-> un servicio en `render.yaml`) a medida que se implementan.
+**¿Qué versión está publicada?** El pie de página de la app muestra el commit del frontend y el
+del gateway. Cada servicio responde lo mismo en `/api/version`.
 
-**¿Qué versión está publicada?** El pie de página de la app muestra el commit y la fecha de
-compilación, y si la API está en línea. La API responde lo mismo en `/api/version`.
+## Puesta en marcha en Render
 
-## Puesta en marcha en Render (una sola vez)
-
-1. Crea una cuenta en <https://render.com> con tu usuario de GitHub y autoriza el repositorio
-   `VIALUNEXA-proyecto`.
-2. En Render: **New → Blueprint**, elige el repositorio y la rama `main`. Render lee `render.yaml`
-   y propone los dos servicios.
-3. Te pedirá `VITE_GOOGLE_MAPS_KEY`: pega la clave de Google Maps (o déjala vacía para usar
-   OpenStreetMap). No se guarda en el repositorio.
-4. **Apply**. El primer despliegue tarda unos minutos (la API compila con Maven).
-5. Revisa las URLs que asignó Render. Si no son `https://vialunexa-web.onrender.com` y
-   `https://vialunexa-api.onrender.com`, actualiza en el panel de Render:
-   - en `vialunexa-web`: `VITE_API_URL` = URL real de la API;
-   - en `vialunexa-api`: `CORS_ORIGINS` = URL real del frontend.
-6. En Google Cloud → Credenciales → tu clave → Restricciones de sitios web, agrega
-   `https://vialunexa-web.onrender.com/*` (o la URL real).
-7. Comparte la URL del frontend con el equipo y los docentes.
+1. En Render: **Blueprints → tu Blueprint de VIALUNEXA → Sync** (o **New → Blueprint** si es la
+   primera vez). Render lee `render.yaml` y crea los seis servicios.
+2. Render pide los valores secretos (`sync: false`):
+   - **`VITE_GOOGLE_MAPS_KEY`** (web): la clave de Google Maps.
+   - **`ADMIN_PASSWORD`** (usuarios): contraseña del administrador. No uses `admin123` en un
+     servidor público.
+   - **`JWT_PRIVATE_KEY` y `JWT_PUBLIC_KEY`** (usuarios): un par de claves RSA. Sin ellas se
+     generan claves temporales y las sesiones se pierden cada vez que el servicio se reinicia.
+     Para crearlas (Git Bash):
+     ```bash
+     openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out privada.pem
+     openssl rsa -in privada.pem -pubout -out publica.pem
+     ```
+     Pega el contenido completo de cada archivo (con las líneas `-----BEGIN …-----`) y luego
+     **borra `privada.pem`**. Nunca la subas a GitHub.
+   - **`DB_URL`, `DB_USER`, `DB_PASSWORD`** (usuarios, catálogo, flota, reservas): conexión a
+     Oracle Autonomous Database. Si los dejas vacíos, el servicio usa una base en memoria
+     (sirve para la demo, pero los datos se pierden al reiniciar).
+3. **Apply**. El primer despliegue tarda varios minutos (cada servicio compila con Maven).
+4. Si Render asignó otras URLs, actualiza en el panel las variables `*_URL`, `JWKS_URL`,
+   `CORS_ORIGINS` y `VITE_API_URL` con las URLs reales.
+5. El servicio anterior **`vialunexa-api`** ya no se usa (lo reemplaza `vialunexa-catalogo`):
+   bórralo desde su página en Render → **Settings → Delete Web Service**.
 
 > **Plan gratuito:** los servicios se "duermen" tras unos 15 minutos sin visitas; la primera
-> visita después puede tardar cerca de un minuto en responder. Para la presentación, abre la
-> app un par de minutos antes.
+> visita después puede tardar cerca de un minuto por servicio. Las horas gratuitas del plan se
+> comparten entre todos los servicios; para la presentación, abre la app unos minutos antes.
 
-## Desarrollo local con contenedores
+## Oracle Autonomous Database (Oracle Cloud)
 
-Requiere Docker Desktop.
+Cada servicio usa **su propio usuario y esquema** (USUARIOS, CATALOGO, FLOTA, RESERVAS) y crea sus
+tablas solo al iniciar, con Flyway (`src/main/resources/db/migration/`).
+
+1. En Oracle Cloud, abre tu Autonomous Database → **Database Actions → SQL** y crea los usuarios
+   (como ADMIN):
+   ```sql
+   CREATE USER vx_usuarios IDENTIFIED BY "UnaClaveSegura#1" QUOTA 200M ON DATA;
+   GRANT CREATE SESSION, CREATE TABLE, CREATE SEQUENCE TO vx_usuarios;
+   -- repetir con vx_catalogo, vx_flota y vx_reservas (cada uno con su propia clave)
+   ```
+2. En **Database connection**, copia la cadena de conexión TLS (nivel `_low` o `_tp`) y arma
+   `DB_URL` así: `jdbc:oracle:thin:@(description=...)`. Si la base exige mTLS, habilita en
+   **Network** el acceso TLS sin wallet para las IP de Render o usa una lista de acceso.
+3. Configura `DB_URL`, `DB_USER` y `DB_PASSWORD` en cada servicio de Render.
+
+## Desarrollo local
+
+**Con Docker** (todo, como en producción):
 
 ```bash
-# Igual que en producción (frontend en :8080, API en :8081)
 docker compose --env-file .env.local up --build
-
-# Desarrollo en vivo: Vite en contenedor con recarga instantánea (:5173) + API (:8081)
-docker compose --env-file .env.local --profile dev up api dev
+# Frontend: http://localhost:8080 · API Gateway: http://localhost:8090
 ```
 
-Sin Docker, sigue funcionando `npm run dev` (frontend) y, para la API:
+**Sin Docker** (requiere JDK 21): en una terminal por servicio,
 
 ```bash
-cd api
-./mvnw spring-boot:run      # en Windows: mvnw.cmd spring-boot:run (requiere JDK 21)
+cd services/usuarios && ./mvnw spring-boot:run     # en Windows: mvnw.cmd spring-boot:run
+cd services/catalogo && ./mvnw spring-boot:run
+cd services/flota    && ./mvnw spring-boot:run
+cd services/reservas && ./mvnw spring-boot:run
+cd services/gateway  && ./mvnw spring-boot:run
+npm run dev                                         # frontend
 ```
 
-## Endpoints de la API (base)
+Cuentas de prueba (creadas al iniciar usuarios-service): `admin@vialunexa.cl / admin123`,
+`conductor@vialunexa.cl / conductor123`, `cliente@vialunexa.cl / cliente123`.
 
-| Ruta | Descripción |
-|---|---|
-| `GET /` | Información del servicio |
-| `GET /api/version` | Commit desplegado e inicio del servicio |
-| `GET /api/tarifas` | Tarifas por modalidad |
-| `GET /api/servicios` | Tipos de servicio |
-| `GET /actuator/health` | Estado del servicio (lo usan Render y Docker) |
+## API (a través del gateway)
 
-Por ahora los datos son fijos; en las semanas 5 a 7 se conectan a Oracle Database en Oracle Cloud.
+| Ruta | Servicio | Acceso |
+|---|---|---|
+| `POST /api/auth/registro`, `POST /api/auth/login` | usuarios | Público |
+| `GET/PATCH /api/usuarios/me` | usuarios | Con sesión |
+| `GET /api/tarifas`, `GET /api/tarifas/vigente`, `GET /api/servicios` | catálogo | Público |
+| `POST /api/tarifas`, `GET /api/tarifas/historial` | catálogo | Administrador |
+| `GET/PUT /api/conductores/me`, `PUT /api/vehiculos/me`, `POST /api/documentos` | flota | Conductor |
+| `GET /api/conductores`, `GET /api/vehiculos`, `GET /api/documentos/pendientes`, `PATCH /api/documentos/{id}/revision` | flota | Administrador |
+| `GET /api/conductores/{id}/habilitacion`, `GET /api/documentos/{id}/archivo` | flota | Admin o el conductor dueño |
+| `POST /api/cotizaciones` | reservas | Público |
+| `POST/GET /api/reservas`, `GET /api/reservas/{id}`, `PATCH /api/reservas/{id}/estado` | reservas | Cliente (las propias) y administrador |
+| `POST/DELETE /api/reservas/{id}/asignacion` | reservas | Administrador |
+| `GET /api/servicios-asignados`, `PATCH /api/servicios-asignados/{id}/estado` | reservas | Conductor |
+| `POST/GET /api/soporte`, `PATCH /api/soporte/{id}` | reservas | Cliente/conductor (sus viajes) · admin responde |
 
 ## Variables de entorno
 
 | Variable | Servicio | Uso |
 |---|---|---|
+| `VITE_API_URL` | web (al compilar) | URL pública del API Gateway |
 | `VITE_GOOGLE_MAPS_KEY` | web (al compilar) | Clave de Google Maps (opcional) |
-| `VITE_API_URL` | web (al compilar) | URL pública de la API |
-| `PORT` | ambos | Puerto (Render lo asigna) |
-| `CORS_ORIGINS` | api | Orígenes del frontend permitidos, separados por coma |
-| `RENDER_GIT_COMMIT` / `GIT_COMMIT` | ambos | Commit mostrado como versión |
+| `USUARIOS_URL`, `CATALOGO_URL`, `FLOTA_URL`, `RESERVAS_URL` | gateway (y reservas) | Dónde está cada servicio |
+| `JWKS_URL` | gateway, catálogo, flota, reservas | Clave pública de usuarios para validar los JWT |
+| `CORS_ORIGINS` | gateway | Dominios del frontend autorizados |
+| `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` | usuarios | Claves RSA (PEM) para firmar los JWT |
+| `ADMIN_PASSWORD`, `DEMO_DATA` | usuarios | Contraseña del admin; crear o no las cuentas de prueba |
+| `DB_URL`, `DB_USER`, `DB_PASSWORD` | usuarios, catálogo, flota, reservas | Oracle Autonomous Database |
+| `ARCHIVOS_DIR` | flota | Carpeta de documentos (local); en producción, Amazon S3 |
+| `PORT` | todos | Puerto (Render lo asigna) |
