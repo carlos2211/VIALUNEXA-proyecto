@@ -27,6 +27,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PATCH, "/api/documentos/*/revision").hasRole("admin")
                 // archivo y habilitación: admin o el conductor dueño (se valida en el controlador)
                 .requestMatchers("/api/documentos/*/archivo", "/api/conductores/*/habilitacion").hasAnyRole("admin", "conductor")
+                // datos públicos del conductor asignado (los ve el cliente en su reserva)
+                .requestMatchers(HttpMethod.GET, "/api/conductores/*/resumen").authenticated()
                 .anyRequest().denyAll())
             .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(rolComoAutoridad())))
             .build();
