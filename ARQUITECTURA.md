@@ -203,7 +203,7 @@ flowchart TB
 | api-gateway | ✅ Sí (4 pruebas) | ⏳ Al integrar el PR | Rutas a los 4 servicios, validación del JWT y CORS. |
 | usuarios-service | ✅ Sí (7 pruebas) | ⏳ Al integrar el PR | Registro, login con BCrypt, JWT RS256 y clave pública (JWKS). |
 | catalogo-service | ✅ Sí (5 pruebas) | ⏳ Al integrar el PR | Tarifas con historial (admin) y tipos de servicio; reemplaza a `vialunexa-api`. |
-| flota-service | ✅ Sí (5 pruebas) | ⏳ Al integrar el PR | Fichas, vehículos, documentos, revisión y habilitación. Archivos en disco local: falta el adaptador de Amazon S3. |
+| flota-service | ✅ Sí (5 pruebas) | ⏳ Al integrar el PR | Fichas, vehículos, documentos, revisión y habilitación. Archivos guardados en Oracle (tabla `ARCHIVO`, BLOB) mientras se integra el adaptador de Amazon S3. |
 | reservas-service | ✅ Sí (9 pruebas) | ⏳ Al integrar el PR | Cotización, reservas, asignación validada con flota y sin traslape, estados, soporte. Correos simulados: falta el adaptador SMTP. |
 | Oracle Autonomous Database | 🟡 Migraciones listas | ⬜ No | Cada servicio crea su esquema con Flyway; probado en H2 modo Oracle. Falta crear los usuarios en Oracle Cloud y configurar `DB_URL`. |
 

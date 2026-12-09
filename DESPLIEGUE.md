@@ -137,5 +137,5 @@ Cuentas de prueba (creadas al iniciar usuarios-service): `admin@vialunexa.cl / a
 | `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` | usuarios | Claves RSA (PEM) para firmar los JWT |
 | `ADMIN_PASSWORD`, `DEMO_DATA` | usuarios | Contraseña del admin; crear o no las cuentas de prueba |
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | usuarios, catálogo, flota, reservas | Oracle Autonomous Database |
-| `ARCHIVOS_DIR` | flota | Carpeta de documentos (local); en producción, Amazon S3 |
+| `ARCHIVOS_DIR` | flota | Solo para leer documentos antiguos guardados en disco; los nuevos van a la tabla `archivo` de la base de datos |
 | `PORT` | todos | Puerto (Render lo asigna) |

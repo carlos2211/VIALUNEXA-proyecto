@@ -130,7 +130,8 @@ class FlotaApiTests {
         mvc.perform(get("/api/documentos/" + ids[2] + "/archivo").with(conductor(14))).andExpect(status().isForbidden());
         // el dueño y el administrador sí
         mvc.perform(get("/api/documentos/" + ids[2] + "/archivo").with(conductor(13)))
-            .andExpect(status().isOk()).andExpect(content().contentType("image/jpeg"));
+            .andExpect(status().isOk()).andExpect(content().contentType("image/jpeg"))
+            .andExpect(content().bytes(FOTO.getBytes()));
         // un cliente no puede listar la flota
         mvc.perform(get("/api/conductores").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_cliente"))))
             .andExpect(status().isForbidden());
