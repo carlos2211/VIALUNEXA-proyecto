@@ -16,7 +16,7 @@ export function ReviewBadge({ entry }: { entry: FleetEntry }) {
 export function DocButton({ doc, label = 'Ver documento' }: { doc: FleetDoc; label?: string }) {
   return (
     <button type="button" className="secondary" onClick={() => openDocument(doc)}>
-      {doc.type === 'application/pdf' ? '📄' : '🖼️'} {label}
+      📄 {label}
     </button>
   )
 }

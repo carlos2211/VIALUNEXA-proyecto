@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAppData } from '../context/AppDataContext'
 import { useAuth } from '../context/AuthContext'
-import { useToast } from '../context/ToastContext'
+import { useAction } from '../hooks/useAction'
 import { useForm, type Rules } from '../hooks/useForm'
 import { SUPPORT_CATEGORIES } from '../lib/constants'
 import { cleanSpaces } from '../lib/format'
@@ -51,16 +51,13 @@ export function SupportButton({ booking }: { booking: Booking }) {
   )
 }
 
-/** Código y fecha de un reporte nuevo */
-const stamp = () => ({ id: 'SP-' + Date.now().toString(36).toUpperCase(), created: new Date().toISOString() })
-
 type SupportKey = 'category' | 'extra' | 'message'
 const FIELDS: SupportKey[] = ['category', 'extra', 'message']
 
 function SupportDialog({ booking, onClose }: { booking: Booking; onClose: () => void }) {
   const { addTicket } = useAppData()
   const { user } = useAuth()
-  const toast = useToast()
+  const { busy, run } = useAction()
   const ref = useRef<HTMLDialogElement>(null)
   const [urgent, setUrgent] = useState(false)
   const role = user?.role === 'conductor' ? 'conductor' : 'cliente'
@@ -80,30 +77,22 @@ function SupportDialog({ booking, onClose }: { booking: Booking; onClose: () => 
     ref.current?.showModal()
   }, [])
 
-  function send() {
+  async function send() {
     if (!user || !form.validate(FIELDS)) return
     const f = form.applyFormats(FIELDS)
-    const t: SupportTicket = {
-      ...stamp(),
-      bookingId: booking.id,
-      userId: user.id,
-      role,
-      name: user.name,
-      phone: user.phone,
-      category: f.category,
-      urgent,
-      message: f.message.trim(),
-      extra: extra ? f.extra.trim() : '',
-      extraLabel: extra?.label ?? '',
-      status: 'Abierto',
-      reply: '',
-    }
-    if (!addTicket(t)) {
-      toast('No fue posible enviar el reporte.', 'error')
-      return
-    }
-    toast('Reporte enviado. El equipo de soporte ya lo recibió.', 'success')
-    onClose()
+    const ok = await run(
+      () =>
+        addTicket({
+          booking,
+          category: f.category,
+          urgent,
+          message: f.message.trim(),
+          extra: extra ? f.extra.trim() : '',
+          extraLabel: extra?.label ?? '',
+        }),
+      'Reporte enviado. El equipo de soporte ya lo recibió.',
+    )
+    if (ok) onClose()
   }
 
   return (
@@ -184,8 +173,8 @@ function SupportDialog({ booking, onClose }: { booking: Booking; onClose: () => 
         <button type="button" className="secondary" onClick={onClose}>
           Cancelar
         </button>
-        <button type="button" className="primary" onClick={send}>
-          Enviar reporte
+        <button type="button" className="primary" onClick={send} disabled={busy}>
+          {busy ? 'Enviando…' : 'Enviar reporte'}
         </button>
       </div>
     </dialog>

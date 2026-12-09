@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { busyFor } from '../lib/assignments'
 import { isApproved } from '../lib/documents'
 import type { Booking, Fleet, FleetEntry } from '../types'
 import { FleetPhoto, Plate } from './FleetPhoto'
@@ -65,28 +66,36 @@ export function AssignmentSummary({ booking, fleet }: { booking: Booking; fleet:
 interface EditorProps {
   booking: Booking
   fleet: Fleet
+  /** Todas las reservas: para marcar a quienes ya tienen un viaje en ese horario */
+  bookings: Booking[]
+  busy?: boolean
   onSave: (driverId: string, vehicleId: string) => void
 }
 
-export function AssignmentEditor({ booking, fleet, onSave }: EditorProps) {
+export function AssignmentEditor({ booking, fleet, bookings, busy, onSave }: EditorProps) {
   const [driverId, setDriverId] = useState(booking.driverId)
   const [vehicleId, setVehicleId] = useState(booking.vehicleId)
   const withVehicle = booking.mode === 'vehiculo'
+  const taken = busyFor(booking, bookings)
 
   // Solo se ofrecen registros con documentos aprobados (se mantiene visible el asignado actualmente)
-  const options = (items: FleetEntry[], current: string) => {
+  const options = (items: FleetEntry[], current: string, ocupados: Map<string, Booking>) => {
     const usable = items.filter(x => isApproved(x) || x.id === current)
     const waiting = items.length - usable.length
     return (
       <>
         <option value="">Sin asignar</option>
-        {usable.map(x => (
-          <option key={x.id} value={x.id}>
-            {x.name}
-            {x.plate ? ' · ' + x.plate : ''}
-            {isApproved(x) ? '' : ' (documentos sin aprobar)'}
-          </option>
-        ))}
+        {usable.map(x => {
+          const otro = ocupados.get(x.id)
+          return (
+            <option key={x.id} value={x.id} disabled={!!otro && x.id !== current}>
+              {x.name}
+              {x.plate ? ' · ' + x.plate : ''}
+              {isApproved(x) ? '' : ' (documentos sin aprobar)'}
+              {otro ? ` (ocupado: ${otro.id} de ${otro.time} a ${otro.end.slice(11, 16)})` : ''}
+            </option>
+          )
+        })}
         {waiting > 0 && (
           <option disabled value="__waiting">
             {waiting} más esperando aprobación de documentos
@@ -99,6 +108,10 @@ export function AssignmentEditor({ booking, fleet, onSave }: EditorProps) {
   return (
     <div className="assignment">
       <b>Asignación del servicio</b>
+      <p className="hint">
+        Horario reservado: {booking.time} a {booking.end.slice(11, 16)} (incluye trayecto y espera). No se puede
+        asignar a quien ya tenga otro viaje en ese horario.
+      </p>
       <div className="grid" style={{ marginTop: 10 }}>
         <div className="field">
           <label htmlFor={`d-${booking.id}`}>Conductor</label>
@@ -109,23 +122,28 @@ export function AssignmentEditor({ booking, fleet, onSave }: EditorProps) {
               setDriverId(e.target.value)
               // Propone el vehículo del conductor elegido
               const own = vehicleOf(fleet, findById(fleet.drivers, e.target.value))
-              if (own && isApproved(own)) setVehicleId(own.id)
+              if (own && isApproved(own) && !taken.vehicles.has(own.id)) setVehicleId(own.id)
             }}
           >
-            {options(fleet.drivers, booking.driverId)}
+            {options(fleet.drivers, booking.driverId, taken.drivers)}
           </select>
         </div>
         {withVehicle && (
           <div className="field">
             <label htmlFor={`v-${booking.id}`}>Vehículo</label>
             <select id={`v-${booking.id}`} value={vehicleId} onChange={e => setVehicleId(e.target.value)}>
-              {options(fleet.vehicles, booking.vehicleId)}
+              {options(fleet.vehicles, booking.vehicleId, taken.vehicles)}
             </select>
           </div>
         )}
       </div>
-      <button type="button" className="secondary" onClick={() => onSave(driverId, withVehicle ? vehicleId : '')}>
-        Guardar asignación
+      <button
+        type="button"
+        className="secondary"
+        disabled={busy}
+        onClick={() => onSave(driverId, withVehicle ? vehicleId : '')}
+      >
+        {busy ? 'Guardando…' : 'Guardar asignación'}
       </button>
     </div>
   )

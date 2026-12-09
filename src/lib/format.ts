@@ -36,4 +36,21 @@ export function titleCase(v: string) {
 export const sameText = (a: string, b: string) => cleanSpaces(a).toLowerCase() === cleanSpaces(b).toLowerCase()
 
 /** Quita todo lo que no sea parte de un teléfono mientras se escribe */
-export const phoneInput = (v: string) => v.replace(/[^\d+\s()\-.]/g, '')
+/**
+ * Filtra lo que se escribe en un teléfono y corta los dígitos sobrantes:
+ * 9 dígitos (9 1234 5678) u 11 si parte con el código de país 56 (+56 9 1234 5678).
+ */
+export function phoneInput(v: string) {
+  const clean = v.replace(/[^\d+\s()\-.]/g, '')
+  const max = clean.replace(/\D/g, '').startsWith('56') ? 11 : 9
+  let n = 0
+  let out = ''
+  for (const ch of clean) {
+    if (/\d/.test(ch)) {
+      if (n === max) continue
+      n++
+    }
+    out += ch
+  }
+  return out
+}

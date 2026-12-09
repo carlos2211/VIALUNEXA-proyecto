@@ -35,7 +35,7 @@ const TABS: Record<Role, { view: View; icon: string; label: string }[]> = {
 const ROLE_LABEL: Record<Role, string> = { admin: 'Administrador', conductor: 'Conductor', cliente: 'Cliente' }
 
 export default function App() {
-  const { user, logout } = useAuth()
+  const { user, logout, restoring } = useAuth()
   const { tickets, fleet } = useAppData()
   const openTickets = tickets.filter(t => t.status !== 'Resuelto').length
   const docsToReview = [...fleet.drivers, ...fleet.vehicles].filter(pendingReview).length
@@ -123,7 +123,15 @@ export default function App() {
         </section>
 
         {/* Solo se montan las vistas del perfil conectado; permanecen montadas para conservar lo escrito */}
-        {!user && <LoginView />}
+        {!user && restoring && (
+          <section className="auth">
+            <div className="card">
+              <h2>Conectando…</h2>
+              <p className="hint">Recuperando tu sesión. La primera conexión del día puede tardar hasta un minuto.</p>
+            </div>
+          </section>
+        )}
+        {!user && !restoring && <LoginView />}
         {role === 'cliente' && (
           <>
             <BookView hidden={view !== 'book'} onReserved={b => onReserved(b.id)} />
@@ -148,8 +156,8 @@ export default function App() {
       </main>
 
       <footer>
-        VIALUNEXA · Prototipo demostrativo · Sin pagos, mapas en vivo ni envío real de notificaciones · Información
-        almacenada localmente
+        VIALUNEXA · Versión de demostración · Sin pagos ni envío real de notificaciones · Datos en Oracle Cloud a
+        través de microservicios
         <BuildInfo />
       </footer>
     </>

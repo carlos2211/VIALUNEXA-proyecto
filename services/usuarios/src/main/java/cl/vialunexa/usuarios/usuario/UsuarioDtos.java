@@ -44,9 +44,9 @@ public final class UsuarioDtos {
         @NotBlank @Pattern(regexp = TELEFONO, message = "Teléfono no válido.") String telefono) {
     }
 
-    public record UsuarioResponse(Long id, String rol, String nombre, String email, String telefono) {
+    public record UsuarioResponse(Long id, String rol, String nombre, String email, String telefono, java.time.LocalDateTime creadoEn) {
         public static UsuarioResponse de(Usuario u) {
-            return new UsuarioResponse(u.getId(), u.getRol(), u.getNombre(), u.getEmail(), u.getTelefono());
+            return new UsuarioResponse(u.getId(), u.getRol(), u.getNombre(), u.getEmail(), u.getTelefono(), u.getCreadoEn());
         }
     }
 

@@ -108,6 +108,12 @@ public class FlotaController {
             .body(a.datos());
     }
 
+    /** Conductor y vehículo asignados, en versión pública: lo usa el cliente para ver quién lo traslada */
+    @GetMapping("/api/conductores/{id}/resumen")
+    public FlotaDtos.ResumenConductor resumen(@PathVariable long id, @RequestParam(required = false) Long vehiculo) {
+        return flota.resumen(id, vehiculo);
+    }
+
     /** Lo consulta reservas-service al asignar (con el token del admin) o al iniciar un viaje (del conductor) */
     @GetMapping("/api/conductores/{id}/habilitacion")
     public Habilitacion habilitacion(@PathVariable long id, @RequestParam(required = false) Long vehiculo,

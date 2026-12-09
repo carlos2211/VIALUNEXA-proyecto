@@ -1,21 +1,9 @@
 import { DocButton, ReviewBadge } from '../../components/DocStatus'
 import { FleetPhoto, Plate } from '../../components/FleetPhoto'
-import { useAppData } from '../../context/AppDataContext'
-import { useToast } from '../../context/ToastContext'
 import type { Fleet, FleetEntry } from '../../types'
 
 /** Ficha compacta de un conductor o vehículo, con su estado y acciones */
 function FleetCell({ entry: x }: { entry: FleetEntry }) {
-  const { removeFleetEntry } = useAppData()
-  const toast = useToast()
-
-  function remove() {
-    const what = x.kind === 'driver' ? 'el conductor' : 'el vehículo'
-    if (!confirm(`¿Eliminar ${what} "${x.name}" y su fotografía?`)) return
-    if (removeFleetEntry(x.kind, x.id)) toast('Registro eliminado.', 'success')
-    else toast('No fue posible eliminar el registro.', 'error')
-  }
-
   return (
     <div className="fleetcell">
       <FleetPhoto entry={x} className="fleetthumb" />
@@ -28,14 +16,15 @@ function FleetCell({ entry: x }: { entry: FleetEntry }) {
         {x.review?.status === 'Rechazado' && <div className="hint danger-text">Motivo: {x.review.note}</div>}
         <div className="hint">
           <Plate entry={x} />
-          {[x.license && 'Licencia ' + x.license, x.phone, x.detail].filter(Boolean).join(' · ')}
+          {[x.license && 'Licencia ' + x.license, x.phone, x.capacity && `${x.capacity} pasajeros`, x.detail]
+            .filter(Boolean)
+            .join(' · ')}
         </div>
-        <div className="fleetactions">
-          {x.document && <DocButton doc={x.document} />}
-          <button type="button" className="secondary" onClick={remove}>
-            Eliminar
-          </button>
-        </div>
+        {x.document && (
+          <div className="fleetactions">
+            <DocButton doc={x.document} />
+          </div>
+        )}
       </div>
     </div>
   )

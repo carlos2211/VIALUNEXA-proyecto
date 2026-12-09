@@ -14,9 +14,7 @@ export interface User {
   name: string
   email: string
   phone: string
-  /** SHA-256 de `salt:contraseña` (solo demostración: no reemplaza un backend real) */
-  passwordHash: string
-  salt: string
+  /** Fecha de registro (ISO) */
   created: string
 }
 
@@ -26,12 +24,18 @@ export type Trip = 'ida' | 'vuelta'
 export type BookingStatus = 'Pendiente' | 'Confirmada' | 'En curso' | 'Finalizada' | 'Cancelada'
 
 export interface Booking {
+  /** Código visible de la reserva (RC-XXXXXXX) */
   id: string
+  /** Id interno en reservas-service (para llamar a la API) */
+  apiId: number
   created: string
   service: string
   mode: Mode
   date: string
   time: string
+  /** Inicio y término estimado del servicio (ISO local, incluida la espera): se usan para detectar traslapes */
+  start: string
+  end: string
   origin: string
   destination: string
   trip: Trip
@@ -46,8 +50,35 @@ export interface Booking {
   status: BookingStatus
   driverId: string
   vehicleId: string
-  /** Cliente que creó la solicitud (ausente en reservas anteriores al login) */
+  /** Cliente que creó la solicitud */
   userId?: string
+}
+
+/** Datos para solicitar un viaje (el precio lo recalcula el servidor) */
+export interface NewBooking {
+  /** Id del tipo de servicio en catalogo-service */
+  serviceId: number
+  mode: Mode
+  date: string
+  time: string
+  origin: string
+  destination: string
+  trip: Trip
+  /** Kilómetros solo ida */
+  km: number
+  wait: number
+  passengers: number
+  name: string
+  phone: string
+  email: string
+  notes: string
+}
+
+/** Tipo de servicio del catálogo (Horas médicas, Aeropuerto, …) */
+export interface ServiceType {
+  id: number
+  name: string
+  icon: string
 }
 
 export type FleetKind = 'driver' | 'vehicle'
@@ -67,18 +98,21 @@ export interface FleetEntry {
   license?: string
   /** Año del vehículo */
   year?: string
+  /** Pasajeros que admite el vehículo */
+  capacity?: number
   /** Licencia de conducir (conductores) o permiso de circulación (vehículos) */
   document?: FleetDoc
   /** Revisión del documento por el administrador */
   review?: Review
 }
 
+/** Documento guardado en flota-service (el archivo se descarga con la sesión del usuario) */
 export interface FleetDoc {
-  /** Data URL: imagen JPEG comprimida o PDF */
-  data: string
-  name: string
-  type: string
+  /** Id del documento en flota-service */
+  id: number
   uploaded: string
+  name?: string
+  type?: string
 }
 
 export type ReviewStatus = 'Pendiente' | 'Aprobado' | 'Rechazado'
@@ -107,8 +141,12 @@ export type TicketStatus = 'Abierto' | 'En revisión' | 'Resuelto'
 
 /** Caso de soporte asociado a un viaje, creado por el cliente o el conductor */
 export interface SupportTicket {
+  /** Código visible del caso (SP-…) */
   id: string
+  /** Id interno en reservas-service */
+  apiId: number
   created: string
+  /** Código de la reserva (RC-…) */
   bookingId: string
   userId: string
   role: Exclude<Role, 'admin'>

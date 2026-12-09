@@ -2,7 +2,7 @@ import { BookingBoard } from '../../components/BookingBoard'
 import { BookingCard } from '../../components/BookingCard'
 import { SupportButton } from '../../components/Support'
 import { useAppData } from '../../context/AppDataContext'
-import { useToast } from '../../context/ToastContext'
+import { useAction } from '../../hooks/useAction'
 import { isClosed } from '../../lib/constants'
 import type { Booking, BookingStatus } from '../../types'
 import { useMyFleet } from '../../hooks/useMyFleet'
@@ -13,9 +13,20 @@ import { isApproved } from '../../lib/documents'
 const NEXT: Partial<Record<BookingStatus, BookingStatus>> = { Confirmada: 'En curso', 'En curso': 'Finalizada' }
 
 export function DriverServicesView({ hidden, onCompleteProfile }: { hidden: boolean; onCompleteProfile: () => void }) {
-  const { bookings, fleet, updateBooking } = useAppData()
+  // reservas-service entrega solo los viajes asignados a este conductor
+  const { bookings: mine, fleet, loading, advanceTrip } = useAppData()
   const { driver, vehicle } = useMyFleet()
-  const toast = useToast()
+  const { busy, run } = useAction()
+
+  if (loading)
+    return (
+      <section id="services" className={hidden ? 'hidden' : undefined}>
+        <div className="card">
+          <h2>Mis servicios</h2>
+          <div className="empty">Cargando tus servicios…</div>
+        </div>
+      </section>
+    )
 
   if (!driver)
     return (
@@ -30,7 +41,6 @@ export function DriverServicesView({ hidden, onCompleteProfile }: { hidden: bool
       </section>
     )
 
-  const mine = bookings.filter(b => b.driverId === driver.id)
   const approved = isApproved(driver)
 
   // Sin licencia aprobada no se pueden recibir servicios
@@ -51,9 +61,9 @@ export function DriverServicesView({ hidden, onCompleteProfile }: { hidden: bool
       </section>
     )
 
+  // Antes de iniciar, el servidor vuelve a verificar que los documentos sigan aprobados
   function advance(b: Booking, status: BookingStatus) {
-    if (updateBooking(b.id, { status })) toast('Estado actualizado: ' + status, 'success')
-    else toast('No fue posible actualizar el estado.', 'error')
+    run(() => advanceTrip(b, status), 'Estado actualizado: ' + status)
   }
 
   return (
@@ -89,7 +99,7 @@ export function DriverServicesView({ hidden, onCompleteProfile }: { hidden: bool
                 </>
               )}
               {next && (
-                <button type="button" className="primary full" onClick={() => advance(b, next)}>
+                <button type="button" className="primary full" onClick={() => advance(b, next)} disabled={busy}>
                   Marcar como {next.toLowerCase()}
                 </button>
               )}

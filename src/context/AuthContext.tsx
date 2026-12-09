@@ -1,50 +1,18 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
-import { STORAGE_KEYS } from '../lib/constants'
-import { readJSON, writeJSON } from '../lib/storage'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { alVencerSesion, ApiError, errorMsg, get, getToken, patch, post, setToken } from '../lib/api'
+import { aUsuario, type SesionApi, type UsuarioApi } from '../lib/backend'
 import type { Role, User } from '../types'
+import { useToast } from './ToastContext'
 
 /**
- * Autenticación local de demostración: usuarios y sesión viven en localStorage.
- * Sirve para separar las vistas por perfil, pero NO es seguridad real: cualquiera con acceso
- * al navegador puede leer o modificar los datos. En producción debe validarse en un servidor.
+ * Sesión del usuario contra usuarios-service (a través del API Gateway).
+ * El servidor valida la contraseña y entrega un JWT firmado; el navegador solo guarda ese token.
  */
 
-/** Cuentas de prueba (contraseñas: admin123, conductor123, cliente123) */
-const DEMO_USERS: User[] = [
-  {
-    id: 'user-admin',
-    role: 'admin',
-    name: 'Administración Vialunexa',
-    email: 'admin@vialunexa.cl',
-    phone: '+56 9 1111 1111',
-    salt: 'seed-admin',
-    passwordHash: '34d9c5694eaa9c5fb2a38fafc8edebb8e0dd40c79d39369b7aa4db1fba4529d0',
-    created: '2026-01-01T00:00:00.000Z',
-  },
-  {
-    id: 'user-driver',
-    role: 'conductor',
-    name: 'Pedro Soto',
-    email: 'conductor@vialunexa.cl',
-    phone: '+56 9 2222 2222',
-    salt: 'seed-driver',
-    passwordHash: 'e538a95a6638d5d1e1473999e036db657a137d69be46b3c1715591757371a4f7',
-    created: '2026-01-01T00:00:00.000Z',
-  },
-  {
-    id: 'user-client',
-    role: 'cliente',
-    name: 'María González',
-    email: 'cliente@vialunexa.cl',
-    phone: '+56 9 3333 3333',
-    salt: 'seed-client',
-    passwordHash: '750dbf7f0256265f0be4b88c26010fc673d6d6da65042fdfa0015bfcf0b46e2b',
-    created: '2026-01-01T00:00:00.000Z',
-  },
-]
-
+/** Cuentas de prueba creadas por usuarios-service al iniciar (DEMO_DATA=true) */
 export const DEMO_ACCOUNTS = [
-  { role: 'Administrador', email: 'admin@vialunexa.cl', password: 'admin123' },
+  // En producción la contraseña del administrador se define con ADMIN_PASSWORD y no se publica
+  ...(import.meta.env.DEV ? [{ role: 'Administrador', email: 'admin@vialunexa.cl', password: 'admin123' }] : []),
   { role: 'Conductor', email: 'conductor@vialunexa.cl', password: 'conductor123' },
   { role: 'Cliente', email: 'cliente@vialunexa.cl', password: 'cliente123' },
 ]
@@ -59,80 +27,89 @@ export interface RegisterInput {
 
 interface Auth {
   user: User | null
-  users: User[]
+  /** true mientras se recupera la sesión guardada al abrir la página */
+  restoring: boolean
   /** Devuelve '' si todo salió bien, o el mensaje de error */
   login: (email: string, password: string) => Promise<string>
   register: (input: RegisterInput) => Promise<string>
   logout: () => void
-  updateProfile: (patch: Partial<Pick<User, 'name' | 'phone'>>) => boolean
+  /** Devuelve '' si todo salió bien, o el mensaje de error */
+  updateProfile: (patch: Pick<User, 'name' | 'phone'>) => Promise<string>
 }
 
 const AuthContext = createContext<Auth | null>(null)
 
-async function hashPassword(salt: string, password: string) {
-  const data = new TextEncoder().encode(`${salt}:${password}`)
-  const digest = await crypto.subtle.digest('SHA-256', data)
-  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('')
-}
-
-function loadUsers(): User[] {
-  const list = readJSON<unknown>(STORAGE_KEYS.users, null)
-  if (Array.isArray(list) && list.length) return list as User[]
-  writeJSON(STORAGE_KEYS.users, DEMO_USERS)
-  return DEMO_USERS
-}
-
-const normEmail = (v: string) => v.trim().toLowerCase()
-
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [users, setUsers] = useState(loadUsers)
-  const [userId, setUserId] = useState(() => readJSON<string>(STORAGE_KEYS.session, ''))
-  const user = users.find(u => u.id === userId) ?? null
+  const toast = useToast()
+  const [user, setUser] = useState<User | null>(null)
+  const [restoring, setRestoring] = useState(() => !!getToken())
 
-  const commitUsers = (next: User[]) => {
-    if (!writeJSON(STORAGE_KEYS.users, next)) return false
-    setUsers(next)
-    return true
-  }
+  const logout = useCallback(() => {
+    setToken('')
+    setUser(null)
+  }, [])
 
-  const startSession = (id: string) => {
-    writeJSON(STORAGE_KEYS.session, id)
-    setUserId(id)
+  // Si el token vence o el servidor lo rechaza, se cierra la sesión y se avisa una vez
+  const conectado = useRef(false)
+  useEffect(() => {
+    conectado.current = !!user
+  }, [user])
+  useEffect(() => {
+    alVencerSesion(() => {
+      setToken('')
+      if (conectado.current) toast('Tu sesión venció. Vuelve a ingresar.', 'error')
+      conectado.current = false
+      setUser(null)
+    })
+  }, [toast])
+
+  // Al abrir la página con un token guardado se recuperan los datos del usuario
+  useEffect(() => {
+    if (!getToken()) return
+    get<UsuarioApi>('/api/usuarios/me')
+      .then(u => setUser(aUsuario(u)))
+      .catch(e => {
+        if (e instanceof ApiError && e.status === 401) setToken('')
+        else toast(errorMsg(e), 'error')
+      })
+      .finally(() => setRestoring(false))
+  }, [toast])
+
+  const startSession = (s: SesionApi) => {
+    setToken(s.token)
+    setUser(aUsuario(s.usuario))
   }
 
   const value: Auth = {
     user,
-    users,
+    restoring,
     login: async (email, password) => {
-      const found = users.find(u => u.email === normEmail(email))
-      if (!found || (await hashPassword(found.salt, password)) !== found.passwordHash)
-        return 'Correo o contraseña incorrectos.'
-      startSession(found.id)
-      return ''
+      try {
+        startSession(await post<SesionApi>('/api/auth/login', { email, password }))
+        return ''
+      } catch (e) {
+        return e instanceof ApiError && e.status === 401 ? 'Correo o contraseña incorrectos.' : errorMsg(e)
+      }
     },
     register: async ({ role, name, email, phone, password }) => {
-      const mail = normEmail(email)
-      if (users.some(u => u.email === mail)) return 'Ya existe una cuenta con ese correo.'
-      const salt = crypto.randomUUID()
-      const u: User = {
-        id: 'user-' + Date.now().toString(36),
-        role,
-        name,
-        email: mail,
-        phone,
-        salt,
-        passwordHash: await hashPassword(salt, password),
-        created: new Date().toISOString(),
+      try {
+        startSession(
+          await post<SesionApi>('/api/auth/registro', { rol: role, nombre: name, email, telefono: phone, password }),
+        )
+        return ''
+      } catch (e) {
+        return errorMsg(e)
       }
-      if (!commitUsers([...users, u])) return 'No fue posible guardar la cuenta en este navegador.'
-      startSession(u.id)
-      return ''
     },
-    logout: () => {
-      writeJSON(STORAGE_KEYS.session, '')
-      setUserId('')
+    logout,
+    updateProfile: async ({ name, phone }) => {
+      try {
+        setUser(aUsuario(await patch<UsuarioApi>('/api/usuarios/me', { nombre: name, telefono: phone })))
+        return ''
+      } catch (e) {
+        return errorMsg(e)
+      }
     },
-    updateProfile: patch => (user ? commitUsers(users.map(u => (u.id === user.id ? { ...u, ...patch } : u))) : false),
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

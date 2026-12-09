@@ -41,6 +41,7 @@ public class TokenService {
             .claim("rol", usuario.getRol())
             .claim("nombre", usuario.getNombre())
             .claim("email", usuario.getEmail())
+            .claim("telefono", usuario.getTelefono())
             .build();
         JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256).build();
         return new Token(encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue(), expira);

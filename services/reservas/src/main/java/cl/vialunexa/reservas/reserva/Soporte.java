@@ -45,6 +45,7 @@ public final class Soporte {
     }
 
     public record TicketResponse(Long id, Long reservaId, String codigoReserva, Long autorId, String rolAutor,
+        String autorNombre, String autorTelefono,
         String categoria, boolean urgente, String mensaje, String extraLabel, String extra, String estado,
         String respuesta, LocalDateTime creadoEn, LocalDateTime actualizadoEn) {
     }
@@ -61,6 +62,10 @@ public final class Soporte {
         Long autorId;
         @Column(name = "rol_autor")
         String rolAutor;
+        @Column(name = "autor_nombre")
+        String autorNombre;
+        @Column(name = "autor_telefono")
+        String autorTelefono;
         String categoria;
         @Convert(converter = NumericBooleanConverter.class)
         Boolean urgente = false;
@@ -108,6 +113,8 @@ public final class Soporte {
             t.reservaId = reserva.getId();
             t.autorId = u.id();
             t.rolAutor = u.rol();
+            t.autorNombre = u.nombre();
+            t.autorTelefono = u.telefono();
             t.categoria = r.categoria().trim();
             t.urgente = r.urgente();
             t.mensaje = r.mensaje().trim();
@@ -136,7 +143,7 @@ public final class Soporte {
         }
 
         private static TicketResponse respuesta(Ticket t, Reserva r) {
-            return new TicketResponse(t.id, t.reservaId, r.getCodigo(), t.autorId, t.rolAutor, t.categoria,
+            return new TicketResponse(t.id, t.reservaId, r.getCodigo(), t.autorId, t.rolAutor, t.autorNombre, t.autorTelefono, t.categoria,
                 Boolean.TRUE.equals(t.urgente), t.mensaje, t.extraLabel, t.extra, t.estado, t.respuesta, t.creadoEn,
                 t.actualizadoEn);
         }

@@ -23,7 +23,7 @@ const regRules: Rules<RegKey> = {
   regPhone: { required: true, maxLen: 20, transform: phoneInput, format: formatPhone, check: phoneCheck },
   regPassword: {
     required: true,
-    minLen: 6,
+    minLen: 8,
     maxLen: 64,
     check: v => (/[A-Za-z]/.test(v) && /\d/.test(v) ? '' : 'Usa al menos una letra y un número.'),
   },
@@ -125,7 +125,8 @@ export function LoginView() {
               <input type="password" {...loginForm.bind('loginPassword')} autoComplete="current-password" />
             </Field>
             <button type="submit" className="primary full" disabled={busy}>
-              Ingresar<span className="arrow" aria-hidden="true">→</span>
+              {busy ? 'Ingresando…' : 'Ingresar'}
+              <span className="arrow" aria-hidden="true">→</span>
             </button>
           </form>
         ) : (
@@ -164,7 +165,8 @@ export function LoginView() {
               </Field>
             </div>
             <button type="submit" className="primary full" disabled={busy}>
-              Crear mi cuenta<span className="arrow" aria-hidden="true">→</span>
+              {busy ? 'Creando la cuenta…' : 'Crear mi cuenta'}
+              <span className="arrow" aria-hidden="true">→</span>
             </button>
             <p className="hint">Las cuentas de administrador solo se crean internamente.</p>
           </form>
@@ -185,8 +187,8 @@ export function LoginView() {
           ))}
         </div>
         <div className="notice" style={{ marginTop: 12 }}>
-          Acceso de demostración: usuarios y sesión se guardan solo en este navegador. Para uso real se requiere un
-          servidor con autenticación segura.
+          Las cuentas se validan en el servidor de VIALUNEXA. La primera conexión del día puede tardar hasta un minuto
+          mientras los servicios se activan.
         </div>
       </div>
     </section>

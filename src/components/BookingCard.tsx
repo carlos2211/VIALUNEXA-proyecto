@@ -7,6 +7,10 @@ import { AssignmentEditor, AssignmentSummary } from './Assignment'
 interface AdminActions {
   onStatus: (status: BookingStatus) => void
   onAssign: (driverId: string, vehicleId: string) => void
+  /** Todas las reservas (para avisar traslapes de horario al asignar) */
+  bookings: Booking[]
+  /** Hay una operación en curso: los botones se desactivan */
+  busy: boolean
 }
 
 interface Props {
@@ -81,9 +85,20 @@ export function BookingCard({ booking: b, fleet, admin, children, collapsible, d
           </p>
           <p className="hint">Notas: {b.notes || 'Sin indicaciones'}</p>
           <div className="actions">
-            <AssignmentEditor booking={b} fleet={fleet} onSave={admin.onAssign} />
-            {ALL_STATUSES.map(s => (
-              <button key={s} type="button" className="secondary" onClick={() => admin.onStatus(s)}>
+            {/* un viaje cerrado ya no se reasigna */}
+            {!['Finalizada', 'Cancelada'].includes(b.status) && (
+              <AssignmentEditor
+                // al cambiar la asignación en el servidor, el editor parte de los valores nuevos
+                key={`${b.driverId}-${b.vehicleId}`}
+                booking={b}
+                fleet={fleet}
+                bookings={admin.bookings}
+                busy={admin.busy}
+                onSave={admin.onAssign}
+              />
+            )}
+            {ALL_STATUSES.filter(s => s !== b.status).map(s => (
+              <button key={s} type="button" className="secondary" disabled={admin.busy} onClick={() => admin.onStatus(s)}>
                 {s}
               </button>
             ))}

@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Field } from '../../components/Field'
 import { useAppData } from '../../context/AppDataContext'
-import { useToast } from '../../context/ToastContext'
+import { useAction } from '../../hooks/useAction'
 import { useForm, type Rules } from '../../hooks/useForm'
 import { MODE_OPTIONS } from '../../lib/constants'
 import { money } from '../../lib/format'
@@ -56,16 +56,17 @@ const toStrings = (c: RatesConfig) =>
 
 /** `active`: al entrar al panel se recargan las tarifas guardadas */
 export function RatesForm({ active }: { active: boolean }) {
-  const { config, saveConfig } = useAppData()
-  const toast = useToast()
+  const { config, saveRates } = useAppData()
+  const { busy, run } = useAction()
   const form = useForm(rules, toStrings(config))
 
   useEffect(() => {
     if (!active) return
     form.setValues(toStrings(config))
     form.untouch(KEYS)
+    // también cuando llegan las tarifas del servidor (config solo cambia al cargarlas o guardarlas)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active])
+  }, [active, config])
 
   // Vista previa con lo que el admin está escribiendo (antes de guardar)
   const draft = Object.fromEntries(KEYS.map(k => [k, Math.max(0, Number(form.values[k]) || 0)])) as unknown as RatesConfig
@@ -75,8 +76,8 @@ export function RatesForm({ active }: { active: boolean }) {
   function save() {
     if (!form.validate(KEYS)) return
     const next = Object.fromEntries(KEYS.map(k => [k, Number(form.values[k])])) as unknown as RatesConfig
-    if (saveConfig(next)) toast('Tarifas guardadas en este navegador.', 'success')
-    else toast('No fue posible guardar las tarifas.', 'error')
+    // catalogo-service guarda una tarifa nueva por modalidad y conserva las anteriores como historial
+    run(() => saveRates(next), 'Tarifas publicadas: se aplican a las nuevas cotizaciones.')
   }
 
   return (
@@ -107,9 +108,10 @@ export function RatesForm({ active }: { active: boolean }) {
         </fieldset>
       ))}
 
-      <button type="button" className="primary full" onClick={save}>
-        Guardar tarifas
+      <button type="button" className="primary full" onClick={save} disabled={busy}>
+        {busy ? 'Guardando…' : 'Guardar tarifas'}
       </button>
+      <p className="hint">Las reservas ya creadas mantienen el precio con que se cotizaron.</p>
     </div>
   )
 }

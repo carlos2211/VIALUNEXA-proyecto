@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Field } from '../components/Field'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
@@ -30,14 +30,17 @@ export function ProfileView({ hidden }: { hidden: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hidden])
 
+  const [busy, setBusy] = useState(false)
+
   if (!user) return null
 
-  function save() {
-    if (!form.validate(FIELDS)) return
+  async function save() {
+    if (busy || !form.validate(FIELDS)) return
     const f = form.applyFormats(FIELDS)
-    if (updateProfile({ name: f.profileName.trim(), phone: formatPhone(f.profilePhone) }))
-      toast('Datos actualizados.', 'success')
-    else toast('No fue posible guardar los datos.', 'error')
+    setBusy(true)
+    const err = await updateProfile({ name: f.profileName.trim(), phone: formatPhone(f.profilePhone) })
+    setBusy(false)
+    toast(err || 'Datos actualizados.', err ? 'error' : 'success')
   }
 
   return (
@@ -65,8 +68,8 @@ export function ProfileView({ hidden }: { hidden: boolean }) {
             <input type="tel" {...form.bind('profilePhone')} inputMode="tel" autoComplete="tel" />
           </Field>
         </div>
-        <button type="button" className="primary full" onClick={save}>
-          Guardar cambios
+        <button type="button" className="primary full" onClick={save} disabled={busy}>
+          {busy ? 'Guardando…' : 'Guardar cambios'}
         </button>
         <p className="hint">Estos datos se completan automáticamente al solicitar un viaje.</p>
       </div>

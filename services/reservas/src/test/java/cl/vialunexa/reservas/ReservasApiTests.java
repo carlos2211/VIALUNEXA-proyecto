@@ -58,7 +58,8 @@ class ReservasApiTests {
     }
 
     static RequestPostProcessor como(String rol, long id) {
-        return jwt().jwt(j -> j.subject(String.valueOf(id)).claim("rol", rol).tokenValue("token-" + rol + "-" + id))
+        return jwt().jwt(j -> j.subject(String.valueOf(id)).claim("rol", rol).claim("nombre", "Usuario " + id)
+                .claim("telefono", "+56 9 0000 000" + id).tokenValue("token-" + rol + "-" + id))
             .authorities(new SimpleGrantedAuthority("ROLE_" + rol));
     }
 
@@ -181,6 +182,7 @@ class ReservasApiTests {
             .andExpect(status().isForbidden());
         String res = mvc.perform(post("/api/soporte").with(como("cliente", 3)).contentType(MediaType.APPLICATION_JSON).content(ticket))
             .andExpect(status().isCreated()).andExpect(jsonPath("$.estado").value("Abierto"))
+            .andExpect(jsonPath("$.autorNombre").value("Usuario 3")).andExpect(jsonPath("$.autorTelefono").value("+56 9 0000 0003"))
             .andReturn().getResponse().getContentAsString();
         long id = ((Number) JsonPath.read(res, "$.id")).longValue();
         mvc.perform(patch("/api/soporte/" + id).with(como("admin", 1)).contentType(MediaType.APPLICATION_JSON)

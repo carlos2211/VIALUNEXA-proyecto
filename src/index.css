@@ -78,6 +78,10 @@ input.valid,select.valid,textarea.valid{border-color:#5fae93}
 .primary:active,.secondary:active,.service:active{transform:scale(.98)}
 .primary:disabled{opacity:.5;cursor:not-allowed}
 .secondary{background:#eef3f7;color:#193650;border:1px solid #d5e1e9;border-radius:11px;padding:10px 12px;min-height:44px;font-weight:600;font-size:14px}
+.pager{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+.pager span{font-size:14px;color:var(--muted)}
+.pager .secondary{min-width:52px;font-size:18px}
+.pager .secondary:disabled{opacity:.4;cursor:default}
 .full{width:100%}
 .price{font-size:30px;font-weight:850;color:#0d476c;margin:4px 0 14px}
 .line{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}

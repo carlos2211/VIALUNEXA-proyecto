@@ -63,6 +63,7 @@ public class Usuario {
     public String getTelefono() { return telefono; }
     public String getPasswordHash() { return passwordHash; }
     public boolean isActivo() { return Boolean.TRUE.equals(activo); }
+    public LocalDateTime getCreadoEn() { return creadoEn; }
 
     public void actualizarPerfil(String nombre, String telefono) {
         this.nombre = nombre;
