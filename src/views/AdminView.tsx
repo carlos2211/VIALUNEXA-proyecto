@@ -1,4 +1,5 @@
 import { BookingCard } from '../components/BookingCard'
+import { Paged } from '../components/Paged'
 import { useAppData } from '../context/AppDataContext'
 import { useAction } from '../hooks/useAction'
 import type { Booking, BookingStatus } from '../types'
@@ -58,20 +59,24 @@ export function AdminView({ hidden }: { hidden: boolean }) {
       <div className="card">
         <h2>Solicitudes recibidas</h2>
         {bookings.length ? (
-          bookings.map(b => (
-            <BookingCard
-              key={b.id}
-              booking={b}
-              fleet={fleet}
-              collapsible
-              admin={{
-                onStatus: s => setStatus(b, s),
-                onAssign: (d, v) => save(b, d, v),
-                bookings,
-                busy,
-              }}
-            />
-          ))
+          <Paged
+            items={bookings}
+            label="solicitudes recibidas"
+            render={b => (
+              <BookingCard
+                key={b.id}
+                booking={b}
+                fleet={fleet}
+                collapsible
+                admin={{
+                  onStatus: s => setStatus(b, s),
+                  onAssign: (d, v) => save(b, d, v),
+                  bookings,
+                  busy,
+                }}
+              />
+            )}
+          />
         ) : (
           <div className="empty">{loading ? 'Cargando solicitudes…' : 'Aún no hay reservas.'}</div>
         )}

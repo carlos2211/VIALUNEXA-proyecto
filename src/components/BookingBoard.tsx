@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { isClosed } from '../lib/constants'
 import type { Booking } from '../types'
+import { Paged } from './Paged'
 
 interface Props {
   bookings: Booking[]
@@ -36,12 +37,12 @@ export function BookingBoard({ bookings, renderCard, emptyActive, emptyClosed = 
 
       <div className="card">
         <h2>En proceso</h2>
-        {active.length ? active.map(renderCard) : <div className="empty">{emptyActive}</div>}
+        {active.length ? <Paged items={active} render={renderCard} label="solicitudes en proceso" /> : <div className="empty">{emptyActive}</div>}
       </div>
 
       <div className="card">
         <h2>Finalizadas y canceladas</h2>
-        {closed.length ? closed.map(renderCard) : <div className="empty">{emptyClosed}</div>}
+        {closed.length ? <Paged items={closed} render={renderCard} label="solicitudes finalizadas y canceladas" /> : <div className="empty">{emptyClosed}</div>}
       </div>
     </>
   )
