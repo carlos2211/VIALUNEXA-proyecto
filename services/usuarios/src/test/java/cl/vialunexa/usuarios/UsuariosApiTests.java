@@ -90,6 +90,20 @@ class UsuariosApiTests {
     }
 
     @Test
+    void unClienteVeSuPerfilPeroNoElDeOtros() throws Exception {
+        String res = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"cliente@vialunexa.cl\",\"password\":\"cliente123\"}"))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        String token = JsonPath.read(res, "$.token");
+        mvc.perform(get("/api/usuarios/me").header("Authorization", "Bearer " + token))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.rol").value("cliente"));
+        mvc.perform(get("/api/usuarios/1").header("Authorization", "Bearer " + token))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
     void contrasenaIncorrectaResponde401() throws Exception {
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"admin@vialunexa.cl\",\"password\":\"incorrecta\"}"))

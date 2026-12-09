@@ -59,20 +59,31 @@ del gateway. Cada servicio responde lo mismo en `/api/version`.
 
 ## Oracle Autonomous Database (Oracle Cloud)
 
-Cada servicio usa **su propio usuario y esquema** (USUARIOS, CATALOGO, FLOTA, RESERVAS) y crea sus
-tablas solo al iniciar, con Flyway (`src/main/resources/db/migration/`).
+Cada servicio usa **su propio usuario y esquema** (VX_USUARIOS, VX_CATALOGO, VX_FLOTA, VX_RESERVAS)
+y crea sus tablas solo al iniciar, con Flyway (`src/main/resources/db/migration/`). La conexión es
+**TLS sin wallet**: no hay archivos que subir a Render, solo tres variables por servicio.
 
-1. En Oracle Cloud, abre tu Autonomous Database → **Database Actions → SQL** y crea los usuarios
-   (como ADMIN):
-   ```sql
-   CREATE USER vx_usuarios IDENTIFIED BY "UnaClaveSegura#1" QUOTA 200M ON DATA;
-   GRANT CREATE SESSION, CREATE TABLE, CREATE SEQUENCE TO vx_usuarios;
-   -- repetir con vx_catalogo, vx_flota y vx_reservas (cada uno con su propia clave)
-   ```
-2. En **Database connection**, copia la cadena de conexión TLS (nivel `_low` o `_tp`) y arma
-   `DB_URL` así: `jdbc:oracle:thin:@(description=...)`. Si la base exige mTLS, habilita en
-   **Network** el acceso TLS sin wallet para las IP de Render o usa una lista de acceso.
-3. Configura `DB_URL`, `DB_USER` y `DB_PASSWORD` en cada servicio de Render.
+1. **Crear la base:** Oracle Cloud → **Autonomous Database → Create**. Tipo **Transaction
+   Processing**, opción **Always Free**, versión 19c o 23ai. Define la contraseña de `ADMIN`.
+2. **Red:** en la página de la base → **Network → Access control list → Edit**:
+   - agrega las **IP de salida de Render** (en Render: cualquier servicio → **Connect → Outbound**)
+     y tu IP actual (botón *Add my IP address*);
+   - luego, en **Mutual TLS (mTLS) authentication → Edit**, desmarca *Require mutual TLS*.
+     Oracle solo permite desactivar mTLS cuando hay una lista de acceso configurada.
+3. **Usuarios:** **Database Actions → SQL**, pega [`db/oracle/01_crear_usuarios.sql`](db/oracle/01_crear_usuarios.sql)
+   con tus contraseñas y ejecútalo como script (F5).
+4. **Cadena de conexión:** **Database connection → Connection strings**, en *TLS authentication*
+   elige **TLS** y copia la del nivel `_low` (o `_tp`). `DB_URL` es esa cadena con el prefijo
+   `jdbc:oracle:thin:@`, por ejemplo
+   `jdbc:oracle:thin:@(description=(retry_count=20)(retry_delay=3)(address=(protocol=tcps)(port=1521)(host=adb...oraclecloud.com))(connect_data=(service_name=..._low.adb.oraclecloud.com))(security=(ssl_server_dn_match=yes)))`.
+5. **Render:** en cada servicio (usuarios, catálogo, flota y reservas) → **Environment**:
+   `DB_URL` (la misma en los cuatro), `DB_USER` (`vx_usuarios`, `vx_catalogo`, `vx_flota` o
+   `vx_reservas`) y `DB_PASSWORD`. Al guardar, cada servicio se reinicia y crea sus tablas.
+6. **Verificar:** ejecuta [`db/oracle/02_verificar.sql`](db/oracle/02_verificar.sql) como ADMIN.
+
+> La capa Always Free admite pocas sesiones simultáneas: cada servicio usa como máximo 3
+> conexiones (`DB_POOL_MAX`). Una base Always Free sin uso durante 7 días se detiene; se vuelve a
+> iniciar desde la consola (**More actions → Start**).
 
 ## Desarrollo local
 
