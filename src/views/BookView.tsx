@@ -4,11 +4,12 @@ import { Field } from '../components/Field'
 import { useAppData } from '../context/AppDataContext'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
+import { useAction } from '../hooks/useAction'
 import { useForm, type Rules } from '../hooks/useForm'
 import { useRouteDistance } from '../hooks/useRouteDistance'
-import { MODE_OPTIONS, SERVICE_TYPES, WAIT_OPTIONS } from '../lib/constants'
+import { MODE_OPTIONS, WAIT_OPTIONS } from '../lib/constants'
 import { addDaysISO, cleanSpaces, nowHHMM, formatPhone, money, phoneInput, sameText, titleCase, todayISO } from '../lib/format'
-import { quote } from '../lib/quote'
+import { quote, waitMinutes } from '../lib/quote'
 import {
   address,
   dateCheck,
@@ -54,9 +55,10 @@ const rules: Rules<BookKey> = {
 }
 
 export function BookView({ hidden, onReserved }: { hidden: boolean; onReserved: (b: Booking) => void }) {
-  const { config, addBooking } = useAppData()
+  const { config, services, createBooking } = useAppData()
   const { user } = useAuth()
   const toast = useToast()
+  const { busy, run } = useAction()
   const [chosen, setChosen] = useState(0)
   const form = useForm(rules, {
     mode: 'vehiculo',
@@ -121,17 +123,18 @@ export function BookView({ hidden, onReserved }: { hidden: boolean; onReserved: 
     setEditContact(false)
   }
 
-  function reserve() {
-    if (!form.validate(fields)) return
+  async function reserve() {
+    if (busy || !form.validate(fields)) return
     if (!priced) {
       toast(pendingMsg, 'error')
       return
     }
+    const service = services[chosen]
     if (
       !['vehiculo', 'conductor'].includes(v.mode) ||
       !['ida', 'vuelta'].includes(v.trip) ||
       !(WAIT_OPTIONS as readonly string[]).includes(v.wait) ||
-      !SERVICE_TYPES[chosen]
+      !service
     ) {
       toast('Hay una opción no válida en el formulario. Recarga la página.', 'error')
       return
@@ -140,34 +143,27 @@ export function BookView({ hidden, onReserved }: { hidden: boolean; onReserved: 
     const contact = showContact
       ? { name: f.name.trim(), phone: formatPhone(f.phone), email: f.email.trim().toLowerCase() }
       : { name: user!.name, phone: user!.phone, email: user!.email }
-    const fq = quote({ mode: f.mode as Mode, trip: f.trip as Trip, distance: f.distance, wait: f.wait, customWait: f.customWait }, config)
-    const b: Booking = {
-      id: 'RC-' + Date.now().toString(36).toUpperCase(),
-      created: new Date().toISOString(),
-      service: SERVICE_TYPES[chosen][1],
-      mode: f.mode as Mode,
-      date: f.date,
-      time: f.time.slice(0, 5),
-      origin: f.origin.trim(),
-      destination: f.destination.trim(),
-      trip: f.trip as Trip,
-      wait: fq.wait,
-      km: fq.km,
-      passengers: Number(f.passengers),
-      ...contact,
-      notes: f.notes.trim(),
-      price: fq.total,
-      status: 'Pendiente',
-      driverId: '',
-      vehicleId: '',
-      userId: user?.id,
-    }
-    if (!addBooking(b)) {
-      toast('No fue posible guardar la solicitud en este navegador.', 'error')
-      return
-    }
-    onReserved(b)
-    toast('Solicitud enviada. Código: ' + b.id, 'success')
+    // El precio final lo calcula reservas-service con la tarifa vigente (la vista previa es referencial)
+    let creada: Booking | undefined
+    await run(async () => {
+      creada = await createBooking({
+        serviceId: service.id,
+        mode: f.mode as Mode,
+        date: f.date,
+        time: f.time.slice(0, 5),
+        origin: f.origin.trim(),
+        destination: f.destination.trim(),
+        trip: f.trip as Trip,
+        km: Math.round(Number(f.distance)),
+        wait: waitMinutes(f.wait, f.customWait),
+        passengers: Number(f.passengers),
+        ...contact,
+        notes: f.notes.trim(),
+      })
+    })
+    if (!creada) return
+    onReserved(creada)
+    toast('Solicitud enviada. Código: ' + creada.id, 'success')
   }
 
   return (
@@ -177,19 +173,20 @@ export function BookView({ hidden, onReserved }: { hidden: boolean; onReserved: 
           <div className="card">
             <h2>1. ¿Qué servicio necesitas?</h2>
             <div className="servicegrid" role="group" aria-label="Tipo de servicio">
-              {SERVICE_TYPES.map(([emo, label], i) => (
+              {services.map((s, i) => (
                 <button
-                  key={label}
+                  key={s.id}
                   type="button"
                   className={`service${chosen === i ? ' selected' : ''}`}
                   aria-pressed={chosen === i}
                   onClick={() => setChosen(i)}
                 >
-                  <span className="emo" aria-hidden="true">{emo}</span>
-                  <b>{label}</b>
+                  <span className="emo" aria-hidden="true">{s.icon}</span>
+                  <b>{s.name}</b>
                 </button>
               ))}
             </div>
+            {!services.length && <p className="hint">Cargando los tipos de servicio…</p>}
             <h3>¿Cómo quieres viajar?</h3>
             <div className="modegrid" role="radiogroup" aria-label="Modalidad">
               {MODE_OPTIONS.map(o => (
@@ -397,8 +394,8 @@ export function BookView({ hidden, onReserved }: { hidden: boolean; onReserved: 
                 {pendingMsg}
               </div>
             )}
-            <button type="button" className="primary full" onClick={reserve} disabled={!priced}>
-              Enviar solicitud de reserva
+            <button type="button" className="primary full" onClick={reserve} disabled={!priced || busy}>
+              {busy ? 'Enviando…' : 'Enviar solicitud de reserva'}
             </button>
             <p className="hint">
               Los campos con <span className="req">*</span> son obligatorios. La solicitud quedará pendiente de
@@ -425,7 +422,7 @@ export function BookView({ hidden, onReserved }: { hidden: boolean; onReserved: 
           <small>Total estimado</small>
           <strong>{priced ? money(q.total) : '—'}</strong>
         </div>
-        <button type="button" className="primary" onClick={reserve} disabled={!priced}>
+        <button type="button" className="primary" onClick={reserve} disabled={!priced || busy}>
           Reservar
         </button>
       </div>

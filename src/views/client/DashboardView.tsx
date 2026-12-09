@@ -3,6 +3,8 @@ import { BookingCard } from '../../components/BookingCard'
 import { SupportButton } from '../../components/Support'
 import { useAppData } from '../../context/AppDataContext'
 import { useAuth } from '../../context/AuthContext'
+import { useAction } from '../../hooks/useAction'
+import type { Booking } from '../../types'
 
 interface Props {
   hidden: boolean
@@ -12,9 +14,15 @@ interface Props {
 }
 
 export function DashboardView({ hidden, justCreated, onNew }: Props) {
-  const { bookings, fleet } = useAppData()
+  // reservas-service entrega solo las reservas del cliente conectado
+  const { bookings: mine, fleet, loading, setBookingStatus } = useAppData()
   const { user } = useAuth()
-  const mine = bookings.filter(b => b.userId === user?.id)
+  const { busy, run } = useAction()
+
+  function cancel(b: Booking) {
+    if (!confirm(`¿Cancelar la solicitud ${b.id} del ${b.date} a las ${b.time}?`)) return
+    run(() => setBookingStatus(b, 'Cancelada'), 'Solicitud cancelada.')
+  }
 
   return (
     <section id="dashboard" className={hidden ? 'hidden' : undefined}>
@@ -38,9 +46,14 @@ export function DashboardView({ hidden, justCreated, onNew }: Props) {
         renderCard={b => (
           <BookingCard key={b.id} booking={b} fleet={fleet} collapsible defaultOpen={b.id === justCreated}>
             <SupportButton booking={b} />
+            {(b.status === 'Pendiente' || b.status === 'Confirmada') && (
+              <button type="button" className="secondary full" onClick={() => cancel(b)} disabled={busy}>
+                Cancelar solicitud
+              </button>
+            )}
           </BookingCard>
         )}
-        emptyActive="No tienes solicitudes en proceso."
+        emptyActive={loading ? 'Cargando tus solicitudes…' : 'No tienes solicitudes en proceso.'}
       />
     </section>
   )

@@ -33,6 +33,9 @@ export interface Booking {
   mode: Mode
   date: string
   time: string
+  /** Inicio y término estimado del servicio (ISO local, incluida la espera): se usan para detectar traslapes */
+  start: string
+  end: string
   origin: string
   destination: string
   trip: Trip
@@ -53,7 +56,8 @@ export interface Booking {
 
 /** Datos para solicitar un viaje (el precio lo recalcula el servidor) */
 export interface NewBooking {
-  service: string
+  /** Id del tipo de servicio en catalogo-service */
+  serviceId: number
   mode: Mode
   date: string
   time: string
@@ -68,6 +72,13 @@ export interface NewBooking {
   phone: string
   email: string
   notes: string
+}
+
+/** Tipo de servicio del catálogo (Horas médicas, Aeropuerto, …) */
+export interface ServiceType {
+  id: number
+  name: string
+  icon: string
 }
 
 export type FleetKind = 'driver' | 'vehicle'
@@ -87,6 +98,8 @@ export interface FleetEntry {
   license?: string
   /** Año del vehículo */
   year?: string
+  /** Pasajeros que admite el vehículo */
+  capacity?: number
   /** Licencia de conducir (conductores) o permiso de circulación (vehículos) */
   document?: FleetDoc
   /** Revisión del documento por el administrador */

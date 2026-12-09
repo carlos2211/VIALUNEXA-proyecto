@@ -1,36 +1,32 @@
 import { BookingCard } from '../components/BookingCard'
 import { useAppData } from '../context/AppDataContext'
-import { useToast } from '../context/ToastContext'
-import { isApproved } from '../lib/documents'
-import type { Booking, BookingStatus, FleetEntry } from '../types'
+import { useAction } from '../hooks/useAction'
+import type { Booking, BookingStatus } from '../types'
 import { DocReview } from './admin/DocReview'
-import { DriverForm, VehicleForm } from './admin/FleetForm'
 import { FleetList } from './admin/FleetList'
 import { RatesForm } from './admin/RatesForm'
 
 /** Solicitudes recibidas: estado y asignación de conductor/vehículo */
 export function AdminView({ hidden }: { hidden: boolean }) {
-  const { bookings, fleet, updateBooking } = useAppData()
-  const toast = useToast()
+  const { bookings, fleet, loading, setBookingStatus, assign } = useAppData()
+  const { busy, run } = useAction()
 
   const pending = bookings.filter(b => b.status === 'Pendiente').length
   const confirmed = bookings.filter(b => b.status === 'Confirmada').length
+  const unassigned = bookings.filter(b => b.status === 'Pendiente' && !b.driverId).length
 
   function setStatus(b: Booking, status: BookingStatus) {
-    if (updateBooking(b.id, { status })) toast('Estado actualizado: ' + status, 'success')
+    run(() => setBookingStatus(b, status), 'Estado actualizado: ' + status)
   }
 
-  function assign(b: Booking, driverId: string, vehicleId: string) {
-    const unapproved = (id: string, current: string, list: FleetEntry[]) =>
-      !!id && id !== current && !isApproved(list.find(x => x.id === id))
-    if (unapproved(driverId, b.driverId, fleet.drivers) || unapproved(vehicleId, b.vehicleId, fleet.vehicles)) {
-      toast('Ese conductor o vehículo aún no tiene sus documentos aprobados.', 'error')
-      return
-    }
-    if (['Confirmada', 'En curso'].includes(b.status) && !driverId)
-      toast('Una reserva confirmada o en curso debería tener un conductor asignado.', 'error')
-    if (updateBooking(b.id, { driverId, vehicleId })) toast('Asignación guardada.', 'success')
-    else toast('No fue posible guardar la asignación.', 'error')
+  // reservas-service valida que el conductor y el vehículo estén habilitados y libres en ese horario;
+  // si no, responde 409 con el motivo, que se muestra tal cual
+  function save(b: Booking, driverId: string, vehicleId: string) {
+    if (!driverId && !b.driverId) return
+    run(
+      () => assign(b, driverId, vehicleId),
+      driverId ? 'Asignación guardada: la reserva quedó confirmada.' : 'Asignación quitada: la reserva volvió a pendiente.',
+    )
   }
 
   return (
@@ -51,6 +47,12 @@ export function AdminView({ hidden }: { hidden: boolean }) {
             <strong>{confirmed}</strong>
           </div>
         </div>
+        {unassigned > 0 && (
+          <p className="hint">
+            ⚠ {unassigned} solicitud{unassigned === 1 ? '' : 'es'} sin conductor. Al asignar uno, la reserva se confirma
+            automáticamente.
+          </p>
+        )}
       </div>
 
       <div className="card">
@@ -62,11 +64,16 @@ export function AdminView({ hidden }: { hidden: boolean }) {
               booking={b}
               fleet={fleet}
               collapsible
-              admin={{ onStatus: s => setStatus(b, s), onAssign: (d, v) => assign(b, d, v) }}
+              admin={{
+                onStatus: s => setStatus(b, s),
+                onAssign: (d, v) => save(b, d, v),
+                bookings,
+                busy,
+              }}
             />
           ))
         ) : (
-          <div className="empty">Aún no hay reservas.</div>
+          <div className="empty">{loading ? 'Cargando solicitudes…' : 'Aún no hay reservas.'}</div>
         )}
       </div>
     </section>
@@ -74,7 +81,7 @@ export function AdminView({ hidden }: { hidden: boolean }) {
 }
 
 export function FleetView({ hidden }: { hidden: boolean }) {
-  const { fleet } = useAppData()
+  const { fleet, loading } = useAppData()
 
   return (
     <section id="fleet" className={hidden ? 'hidden' : undefined}>
@@ -82,32 +89,13 @@ export function FleetView({ hidden }: { hidden: boolean }) {
       <div className="card">
         <h2>Conductores y vehículos</h2>
         <p className="hint">
-          Cada conductor registra sus propios datos, vehículo y documentos desde su cuenta; aquí los revisas y
-          administras.
+          Cada conductor registra sus propios datos, vehículo y documentos desde su cuenta; aquí los revisas.
         </p>
         <p className="hint">
           <b>{fleet.drivers.length}</b> conductores · <b>{fleet.vehicles.length}</b> vehículos
         </p>
-        <FleetList fleet={fleet} />
+        {loading ? <p className="hint">Cargando la flota…</p> : <FleetList fleet={fleet} />}
       </div>
-
-      {/* Uso excepcional: cerrado por defecto (el contenido se mantiene al cerrar) */}
-      <details className="card collapsible">
-        <summary>
-          <span>
-            <b>Registrar manualmente</b>
-            <small className="hint">Solo si un conductor no puede hacerlo desde su cuenta</small>
-          </span>
-        </summary>
-        <p className="hint">
-          Los registros creados aquí quedan aprobados automáticamente. Las imágenes se reducen de tamaño y se guardan
-          únicamente en este navegador.
-        </p>
-        <div className="grid">
-          <DriverForm />
-          <VehicleForm />
-        </div>
-      </details>
     </section>
   )
 }

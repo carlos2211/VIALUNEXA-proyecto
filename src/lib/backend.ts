@@ -2,7 +2,20 @@
  * Respuestas de los microservicios y su conversión a los tipos que usan las pantallas.
  * Mantener la conversión en un solo lugar permite que las vistas no dependan del formato de la API.
  */
-import type { Booking, BookingStatus, FleetEntry, Mode, RatesConfig, Review, Role, SupportTicket, TicketStatus, Trip, User } from '../types'
+import type {
+  Booking,
+  BookingStatus,
+  FleetEntry,
+  Mode,
+  RatesConfig,
+  Review,
+  Role,
+  ServiceType,
+  SupportTicket,
+  TicketStatus,
+  Trip,
+  User,
+} from '../types'
 
 // ----------------------------------------------------------------------------- usuarios-service
 
@@ -45,6 +58,8 @@ export interface TipoServicioApi {
   nombre: string
   icono: string
 }
+
+export const aServicio = (s: TipoServicioApi): ServiceType => ({ id: s.id, name: s.nombre, icon: s.icono })
 
 export function aConfig(tarifas: TarifaApi[], anterior: RatesConfig): RatesConfig {
   const v = tarifas.find(t => t.modalidad === 'vehiculo')
@@ -124,11 +139,12 @@ export function aFlota(c: ConductorApi): { driver: FleetEntry; vehicles: FleetEn
     id: String(v.id),
     kind: 'vehicle',
     name: v.marcaModelo,
-    detail: [v.capacidad ? `${v.capacidad} pasajeros` : '', v.descripcion ?? ''].filter(Boolean).join(' · '),
+    detail: v.descripcion ?? '',
     photo: '',
     userId,
     plate: v.patente,
     year: String(v.anio),
+    capacity: v.capacidad,
     ...documentoDe(v.permiso),
   }))
   return { driver, vehicles }
@@ -170,15 +186,17 @@ export interface ReservaApi {
   asignacion: { conductorId: number; vehiculoId: number | null } | null
 }
 
-export function aBooking(r: ReservaApi, servicios: TipoServicioApi[]): Booking {
+export function aBooking(r: ReservaApi, servicios: ServiceType[]): Booking {
   return {
     id: r.codigo,
     apiId: r.id,
     created: r.creadoEn,
-    service: servicios.find(s => s.id === r.tipoServicioId)?.nombre ?? 'Servicio',
+    service: servicios.find(s => s.id === r.tipoServicioId)?.name ?? 'Servicio',
     mode: r.modalidad,
     date: r.inicio.slice(0, 10),
     time: r.inicio.slice(11, 16),
+    start: r.inicio,
+    end: r.finEstimado,
     origin: r.origen,
     destination: r.destino,
     trip: r.trayecto,

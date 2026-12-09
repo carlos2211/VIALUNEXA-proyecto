@@ -76,15 +76,6 @@ export function phoneCheck(v: string) {
   return ''
 }
 
-export function photoCheck(file: File | null | undefined) {
-  if (!file) return ''
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
-    return 'Formato no permitido. Usa una imagen JPG, PNG o WEBP.'
-  if (file.size > 8 * 1024 * 1024) return `La imagen pesa ${(file.size / 1048576).toFixed(1)} MB; el máximo es 8 MB.`
-  if (file.size < 1024) return 'El archivo está vacío o dañado.'
-  return ''
-}
-
 export function dateCheck(v: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(new Date(v + 'T00:00').getTime())) return 'Fecha no válida.'
   if (v < todayISO()) return 'Esa fecha ya pasó. Elige hoy o un día posterior.'

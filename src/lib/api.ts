@@ -37,6 +37,10 @@ export class ApiError extends Error {
   }
 }
 
+/** Mensaje para mostrar: el primer error de campo si lo hay, si no el detalle general */
+export const errorMsg = (e: unknown) =>
+  e instanceof ApiError ? (Object.values(e.campos ?? {})[0] ?? e.message) : 'Ocurrió un error. Intenta nuevamente.'
+
 let onSesionVencida: () => void = () => {}
 
 /** El AuthContext registra qué hacer si el token venció (cerrar sesión) */

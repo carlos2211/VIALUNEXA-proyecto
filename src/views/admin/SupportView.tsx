@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { TicketStatusBadge } from '../../components/Support'
 import { useAppData } from '../../context/AppDataContext'
 import { useToast } from '../../context/ToastContext'
+import { useAction } from '../../hooks/useAction'
 import { TICKET_STATUSES } from '../../lib/constants'
 import { safeText } from '../../lib/validators'
 import type { SupportTicket, TicketStatus } from '../../types'
@@ -68,19 +69,20 @@ export function SupportView({ hidden }: { hidden: boolean }) {
 function TicketCard({ ticket: t, hasBooking }: { ticket: SupportTicket; hasBooking: boolean }) {
   const { updateTicket } = useAppData()
   const toast = useToast()
+  const { busy, run } = useAction()
   const [reply, setReply] = useState(t.reply)
   const replyError = safeText(reply)
 
   function setStatus(status: TicketStatus) {
-    if (updateTicket(t.id, { status })) toast('Reporte marcado como ' + status.toLowerCase(), 'success')
+    run(() => updateTicket(t, status), 'Reporte marcado como ' + status.toLowerCase())
   }
 
   function saveReply() {
     if (replyError) return toast(replyError, 'error')
-    const patch: Partial<SupportTicket> = { reply: reply.trim() }
-    if (t.status === 'Abierto' && patch.reply) patch.status = 'En revisión'
-    if (updateTicket(t.id, patch)) toast('Respuesta enviada al usuario.', 'success')
-    else toast('No fue posible guardar la respuesta.', 'error')
+    const text = reply.trim()
+    // al responder un caso abierto, pasa a "En revisión"
+    const status: TicketStatus = t.status === 'Abierto' && text ? 'En revisión' : t.status
+    run(() => updateTicket(t, status, text), 'Respuesta enviada al usuario.')
   }
 
   return (
@@ -123,11 +125,11 @@ function TicketCard({ ticket: t, hasBooking }: { ticket: SupportTicket; hasBooki
         />
       </div>
       <div className="actions">
-        <button type="button" className="secondary" onClick={saveReply} disabled={reply.trim() === t.reply}>
+        <button type="button" className="secondary" onClick={saveReply} disabled={busy || !reply.trim() || reply.trim() === t.reply}>
           Enviar respuesta
         </button>
         {TICKET_STATUSES.filter(s => s !== t.status).map(s => (
-          <button key={s} type="button" className="secondary" onClick={() => setStatus(s)}>
+          <button key={s} type="button" className="secondary" disabled={busy} onClick={() => setStatus(s)}>
             Marcar {s.toLowerCase()}
           </button>
         ))}

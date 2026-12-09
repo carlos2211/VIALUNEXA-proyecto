@@ -1,20 +1,5 @@
 import type { BookingStatus, Mode, RatesConfig, TicketStatus } from '../types'
 
-export const SERVICE_TYPES: ReadonlyArray<readonly [emoji: string, label: string]> = [
-  ['🩺', 'Horas médicas'],
-  ['🏥', 'Centros médicos'],
-  ['💍', 'Matrimonios'],
-  ['🎉', 'Fiestas y eventos'],
-  ['🎓', 'Graduaciones'],
-  ['🍼', 'Bautizos'],
-  ['✈️', 'Aeropuerto'],
-  ['💼', 'Viajes ejecutivos'],
-  ['👴', 'Adultos mayores'],
-  ['🚘', 'Conductor privado'],
-  ['🗓️', 'Trámites y diligencias'],
-  ['✨', 'Otro servicio'],
-]
-
 export const MODE_OPTIONS: ReadonlyArray<{ value: Mode; emoji: string; title: string; desc: string }> = [
   {
     value: 'vehiculo',
@@ -32,6 +17,7 @@ export const MODE_OPTIONS: ReadonlyArray<{ value: Mode; emoji: string; title: st
 
 export const modeLabel = (m: Mode) => MODE_OPTIONS.find(o => o.value === m)?.title ?? m
 
+/** Valores mientras llegan las tarifas vigentes de catalogo-service */
 export const DEFAULT_RATES: RatesConfig = {
   vehicleBase: 10000,
   vehicleKm: 750,
@@ -51,15 +37,6 @@ export const WAIT_OPTIONS = ['0', '30', '60', '120', '180', '240', 'custom'] as 
 
 /** Minutos mínimos de anticipación para reservas del mismo día */
 export const MIN_NOTICE = 60
-
-export const STORAGE_KEYS = {
-  bookings: 'rc_bookings',
-  config: 'rc_config',
-  fleet: 'vialunexa_fleet',
-  users: 'vialunexa_users',
-  session: 'vialunexa_session',
-  support: 'vialunexa_support',
-} as const
 
 export interface SupportCategory {
   label: string
