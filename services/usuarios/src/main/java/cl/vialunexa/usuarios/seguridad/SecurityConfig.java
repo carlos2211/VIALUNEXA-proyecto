@@ -22,6 +22,8 @@ public class SecurityConfig {
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.POST, "/api/auth/registro", "/api/auth/login").permitAll()
                 .requestMatchers("/.well-known/jwks.json", "/actuator/health/**", "/api/version", "/", "/error").permitAll()
+                // "/me" va antes que "/{id}": si no, el patrón {id} también lo captura y solo el admin vería su perfil
+                .requestMatchers("/api/usuarios/me").authenticated()
                 .requestMatchers("/api/usuarios/{id}").hasRole("admin")
                 .anyRequest().authenticated())
             .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(rolComoAutoridad())))
