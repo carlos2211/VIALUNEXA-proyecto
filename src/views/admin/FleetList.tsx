@@ -1,6 +1,7 @@
 import { DocButton, ReviewBadge } from '../../components/DocStatus'
 import { FleetPhoto, Plate } from '../../components/FleetPhoto'
-import type { Fleet, FleetEntry } from '../../types'
+import { isClosed } from '../../lib/constants'
+import type { Booking, Fleet, FleetEntry } from '../../types'
 
 /** Ficha compacta de un conductor o vehículo, con su estado y acciones */
 function FleetCell({ entry: x }: { entry: FleetEntry }) {
@@ -30,8 +31,38 @@ function FleetCell({ entry: x }: { entry: FleetEntry }) {
   )
 }
 
+/** Eliminar conductor: deshabilitado si tiene viajes que aún no terminan (el servidor lo vuelve a validar) */
+function DeleteDriver({ driver, active, busy, onDelete }: { driver: FleetEntry; active: Booking[]; busy: boolean; onDelete: () => void }) {
+  return (
+    <div className="fleetactions">
+      <button
+        type="button"
+        className="danger"
+        disabled={busy || active.length > 0}
+        onClick={onDelete}
+        aria-label={`Eliminar al conductor ${driver.name}`}
+      >
+        🗑️ Eliminar conductor
+      </button>
+      {active.length > 0 && (
+        <div className="hint">
+          No se puede eliminar: tiene {active.length === 1 ? 'un viaje pendiente o en curso' : active.length + ' viajes pendientes o en curso'} (
+          {active.map(b => b.id).join(', ')}). {active.length === 1 ? 'Cancélalo o asígnalo' : 'Cancélalos o asígnalos'} a otro conductor.
+        </div>
+      )}
+    </div>
+  )
+}
+
+interface Props {
+  fleet: Fleet
+  bookings: Booking[]
+  busy: boolean
+  onDeleteDriver: (d: FleetEntry, vehicles: FleetEntry[]) => void
+}
+
 /** Listado de la flota: cada conductor junto al vehículo que registró */
-export function FleetList({ fleet }: { fleet: Fleet }) {
+export function FleetList({ fleet, bookings, busy, onDeleteDriver }: Props) {
   const vehiclesOf = (d: FleetEntry) => (d.userId ? fleet.vehicles.filter(v => v.userId === d.userId) : [])
   const linked = new Set(fleet.drivers.flatMap(d => vehiclesOf(d).map(v => v.id)))
   // Vehículos sin conductor asociado (de la empresa o creados manualmente)
@@ -51,6 +82,12 @@ export function FleetList({ fleet }: { fleet: Fleet }) {
           <div key={d.id} className="fleetrow" role="row">
             <div role="cell">
               <FleetCell entry={d} />
+              <DeleteDriver
+                driver={d}
+                active={bookings.filter(b => b.driverId === d.id && !isClosed(b.status))}
+                busy={busy}
+                onDelete={() => onDeleteDriver(d, own)}
+              />
             </div>
             <div role="cell" className="fleetvehicles">
               {own.length ? (

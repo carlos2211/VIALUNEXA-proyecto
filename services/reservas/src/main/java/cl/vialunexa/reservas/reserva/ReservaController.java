@@ -82,6 +82,12 @@ public class ReservaController {
         return reservas.quitarAsignacion(id, usuario(jwt));
     }
 
+    /** Solo administrador (ver SecurityConfig) */
+    @GetMapping("/api/reservas/activas")
+    public ReservaService.ViajesActivos activas(@RequestParam long conductor) {
+        return reservas.viajesActivos(conductor);
+    }
+
     @GetMapping("/api/servicios-asignados")
     public List<ReservaResponse> asignados(@AuthenticationPrincipal Jwt jwt) {
         return reservas.serviciosAsignados(usuario(jwt));

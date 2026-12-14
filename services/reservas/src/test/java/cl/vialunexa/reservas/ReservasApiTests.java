@@ -142,6 +142,11 @@ class ReservasApiTests {
         mvc.perform(post("/api/reservas/" + r3 + "/asignacion").with(como("admin", 1)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"conductorId\":8,\"vehiculoId\":5}"))
             .andExpect(status().isOk());
+        // flota-service pregunta antes de eliminar al conductor: tiene 2 viajes activos
+        mvc.perform(get("/api/reservas/activas?conductor=8").with(como("admin", 1)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.codigos.length()").value(2));
+        mvc.perform(get("/api/reservas/activas?conductor=8").with(como("cliente", 3))).andExpect(status().isForbidden());
         // solo el administrador asigna
         mvc.perform(post("/api/reservas/" + r2 + "/asignacion").with(como("cliente", 3)).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"conductorId\":8,\"vehiculoId\":5}"))
@@ -164,6 +169,9 @@ class ReservasApiTests {
             .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"En curso\"}")).andExpect(jsonPath("$.estado").value("En curso"));
         mvc.perform(patch("/api/servicios-asignados/" + r1 + "/estado").with(como("conductor", 2))
             .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"Finalizada\"}")).andExpect(jsonPath("$.estado").value("Finalizada"));
+        // un viaje finalizado ya no impide eliminar al conductor
+        mvc.perform(get("/api/reservas/activas?conductor=8").with(como("admin", 1)))
+            .andExpect(jsonPath("$.codigos.length()").value(0));
 
         mvc.perform(patch("/api/reservas/" + r2 + "/estado").with(como("cliente", 3))
             .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"Cancelada\"}")).andExpect(jsonPath("$.estado").value("Cancelada"));

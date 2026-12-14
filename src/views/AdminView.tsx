@@ -2,7 +2,7 @@ import { BookingCard } from '../components/BookingCard'
 import { Paged } from '../components/Paged'
 import { useAppData } from '../context/AppDataContext'
 import { useAction } from '../hooks/useAction'
-import type { Booking, BookingStatus } from '../types'
+import type { Booking, BookingStatus, FleetEntry } from '../types'
 import { DocReview } from './admin/DocReview'
 import { FleetList } from './admin/FleetList'
 import { RatesForm } from './admin/RatesForm'
@@ -86,7 +86,18 @@ export function AdminView({ hidden }: { hidden: boolean }) {
 }
 
 export function FleetView({ hidden }: { hidden: boolean }) {
-  const { fleet, loading } = useAppData()
+  const { fleet, loading, bookings, deleteDriver, refresh } = useAppData()
+  const { busy, run } = useAction()
+
+  function remove(d: FleetEntry, vehicles: FleetEntry[]) {
+    const extra = vehicles.length ? `, su vehículo (${vehicles.map(v => v.plate ?? v.name).join(', ')})` : ''
+    if (!confirm(`¿Eliminar al conductor ${d.name}?\n\nSe borran su ficha${extra} y sus documentos. Esta acción no se puede deshacer.\nSus viajes ya finalizados se conservan en el historial y su cuenta de usuario sigue activa.`))
+      return
+    // si el servidor lo rechaza (por ejemplo, porque tiene un viaje nuevo), se recargan las solicitudes
+    void run(() => deleteDriver(d.id), `Conductor ${d.name} eliminado.`).then(ok => {
+      if (!ok) void refresh()
+    })
+  }
 
   return (
     <section id="fleet" className={hidden ? 'hidden' : undefined}>
@@ -99,7 +110,7 @@ export function FleetView({ hidden }: { hidden: boolean }) {
         <p className="hint">
           <b>{fleet.drivers.length}</b> conductores · <b>{fleet.vehicles.length}</b> vehículos
         </p>
-        {loading ? <p className="hint">Cargando la flota…</p> : <FleetList fleet={fleet} />}
+        {loading ? <p className="hint">Cargando la flota…</p> : <FleetList fleet={fleet} bookings={bookings} busy={busy} onDeleteDriver={remove} />}
       </div>
     </section>
   )

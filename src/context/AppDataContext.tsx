@@ -80,6 +80,8 @@ interface AppData {
   saveMyDriver: (d: DriverInput, licencia?: File | null) => Promise<void>
   saveMyVehicle: (v: VehicleInput, permiso?: File | null) => Promise<void>
   reviewDocument: (docId: number, approve: boolean, note: string) => Promise<void>
+  /** Elimina al conductor con su vehículo y documentos (el servidor lo rechaza si tiene viajes activos) */
+  deleteDriver: (driverId: string) => Promise<void>
 }
 
 const AppDataContext = createContext<AppData | null>(null)
@@ -345,6 +347,11 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 
     reviewDocument: async (docId, approve, note) => {
       await patch(`/api/documentos/${docId}/revision`, { aprobado: approve, nota: note || null })
+      setFleet(flotaDe(await get<ConductorApi[]>('/api/conductores')))
+    },
+
+    deleteDriver: async driverId => {
+      await del(`/api/conductores/${driverId}`)
       setFleet(flotaDe(await get<ConductorApi[]>('/api/conductores')))
     },
   }

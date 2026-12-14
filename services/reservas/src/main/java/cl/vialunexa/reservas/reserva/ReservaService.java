@@ -140,6 +140,15 @@ public class ReservaService {
         return respuesta(r);
     }
 
+    /** Viajes que el conductor aún tiene pendientes o en curso: flota-service lo consulta antes de eliminarlo */
+    public record ViajesActivos(long conductorId, List<String> codigos) {
+    }
+
+    @Transactional(readOnly = true)
+    public ViajesActivos viajesActivos(long conductorId) {
+        return new ViajesActivos(conductorId, reservas.activasDe(conductorId));
+    }
+
     /** Viajes asignados al conductor autenticado */
     @Transactional(readOnly = true)
     public List<ReservaResponse> serviciosAsignados(Usuario u) {

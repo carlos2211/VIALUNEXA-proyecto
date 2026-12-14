@@ -140,6 +140,12 @@ interface ReservaRepository extends JpaRepository<Reserva, Long> {
 
     @Query("select r from Reserva r where r.id in (select a.reservaId from Asignacion a where a.conductorId = :conductor) order by r.inicio")
     List<Reserva> asignadasA(@Param("conductor") Long conductorId);
+
+    /** Códigos de los viajes del conductor que aún no terminan (ni cancelados ni finalizados) */
+    @Query("""
+        select r.codigo from Reserva r where r.estado not in ('Cancelada', 'Finalizada')
+        and r.id in (select a.reservaId from Asignacion a where a.conductorId = :conductor) order by r.inicio""")
+    List<String> activasDe(@Param("conductor") Long conductorId);
 }
 
 interface AsignacionRepository extends JpaRepository<Asignacion, Long> {

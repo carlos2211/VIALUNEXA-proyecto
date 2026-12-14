@@ -1,6 +1,7 @@
 package cl.vialunexa.flota.flota;
 
 import java.time.Year;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -8,11 +9,14 @@ import java.util.Map;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import cl.vialunexa.flota.archivos.ArchivoStorage;
+import cl.vialunexa.flota.clientes.ReservasClient;
 import cl.vialunexa.flota.flota.FlotaDtos.ConductorRequest;
 import cl.vialunexa.flota.flota.FlotaDtos.ConductorResponse;
 import cl.vialunexa.flota.flota.FlotaDtos.DocumentoResponse;
@@ -31,13 +35,17 @@ public class FlotaService {
     private final VehiculoRepository vehiculos;
     private final DocumentoRepository documentos;
     private final ArchivoStorage archivos;
+    private final ReservasClient reservas;
+    private final TransactionTemplate transaccion;
 
     public FlotaService(ConductorRepository conductores, VehiculoRepository vehiculos, DocumentoRepository documentos,
-        ArchivoStorage archivos) {
+        ArchivoStorage archivos, ReservasClient reservas, PlatformTransactionManager tx) {
         this.conductores = conductores;
         this.vehiculos = vehiculos;
         this.documentos = documentos;
         this.archivos = archivos;
+        this.reservas = reservas;
+        this.transaccion = new TransactionTemplate(tx);
     }
 
     // ------------------------------------------------------------------ conductor
@@ -63,6 +71,38 @@ public class FlotaService {
     @Transactional(readOnly = true)
     public List<ConductorResponse> listar() {
         return conductores.findAll().stream().map(this::respuesta).toList();
+    }
+
+    /**
+     * El administrador elimina a un conductor junto con sus vehículos, documentos y archivos.
+     * No se permite si tiene viajes pendientes o en curso: primero hay que cancelarlos o asignarlos
+     * a otro conductor. Los viajes ya finalizados o cancelados se conservan como historial.
+     * La consulta a reservas-service se hace fuera de la transacción para no retener una conexión
+     * a la base de datos mientras se espera la respuesta.
+     */
+    public void eliminarConductor(long conductorId, String token) {
+        if (!conductores.existsById(conductorId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "El conductor no existe.");
+        }
+        List<String> activos = reservas.viajesActivos(conductorId, token);
+        if (!activos.isEmpty()) {
+            boolean uno = activos.size() == 1;
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "El conductor tiene "
+                + (uno ? "1 viaje pendiente o en curso (" : activos.size() + " viajes pendientes o en curso (")
+                + String.join(", ", activos) + "). " + (uno ? "Cancélalo o asígnalo" : "Cancélalos o asígnalos")
+                + " a otro conductor antes de eliminarlo.");
+        }
+        transaccion.executeWithoutResult(s -> {
+            List<Long> idsVehiculos = vehiculos.findByConductorIdOrderById(conductorId).stream().map(Vehiculo::getId).toList();
+            var docs = new ArrayList<>(documentos.findByConductorId(conductorId));
+            if (!idsVehiculos.isEmpty()) {
+                docs.addAll(documentos.findByVehiculoIdIn(idsVehiculos));
+            }
+            docs.forEach(d -> archivos.eliminar(d.getArchivoRef()));
+            documentos.deleteAll(docs);
+            vehiculos.deleteAllById(idsVehiculos);
+            conductores.deleteById(conductorId);
+        });
     }
 
     // ------------------------------------------------------------------ vehículo

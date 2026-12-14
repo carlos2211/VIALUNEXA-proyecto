@@ -1,7 +1,13 @@
 package cl.vialunexa.flota;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -10,6 +16,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,11 +25,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+
+import cl.vialunexa.flota.clientes.ReservasClient;
 
 import com.jayway.jsonpath.JsonPath;
 
@@ -32,6 +44,8 @@ import com.jayway.jsonpath.JsonPath;
 class FlotaApiTests {
 
     @Autowired WebApplicationContext ctx;
+    @Autowired JdbcTemplate jdbc;
+    @MockitoBean ReservasClient reservas;
     MockMvc mvc;
 
     @BeforeEach
@@ -143,5 +157,33 @@ class FlotaApiTests {
             .andExpect(jsonPath("$.vehiculo.patente").value("ZZZZ11"))
             .andExpect(jsonPath("$.telefono").doesNotExist())
             .andExpect(jsonPath("$.licencia").doesNotExist());
+    }
+
+    @Test
+    void elAdminEliminaAlConductorSoloSiNoTieneViajesActivos() throws Exception {
+        long[] ids = registrarConductorCompleto(15, "KJRT45");
+        String url = "/api/conductores/" + ids[0];
+        assertEquals(2, jdbc.queryForObject("select count(*) from archivo", Integer.class));
+
+        // solo el administrador puede eliminar
+        mvc.perform(delete(url).with(conductor(15))).andExpect(status().isForbidden());
+
+        // con viajes pendientes o en curso se rechaza y se indica cuáles
+        when(reservas.viajesActivos(eq(ids[0]), anyString())).thenReturn(List.of("RC-AAA1111", "RC-BBB2222"));
+        mvc.perform(delete(url).with(admin()))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value(containsString("RC-AAA1111, RC-BBB2222")));
+        mvc.perform(get("/api/conductores").with(admin())).andExpect(jsonPath("$.length()").value(1));
+
+        // sin viajes activos: se borran la ficha, el vehículo, los documentos y sus archivos
+        when(reservas.viajesActivos(eq(ids[0]), anyString())).thenReturn(List.of());
+        mvc.perform(delete(url).with(admin())).andExpect(status().isNoContent());
+        mvc.perform(get("/api/conductores").with(admin())).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/vehiculos").with(admin())).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/documentos/" + ids[2] + "/archivo").with(admin())).andExpect(status().isNotFound());
+        assertEquals(0, jdbc.queryForObject("select count(*) from archivo", Integer.class));
+        // el usuario ya no tiene ficha (podría registrarse de nuevo) y eliminar otra vez da 404
+        mvc.perform(get("/api/conductores/me").with(conductor(15))).andExpect(status().isNotFound());
+        mvc.perform(delete(url).with(admin())).andExpect(status().isNotFound());
     }
 }

@@ -25,6 +25,8 @@ public interface ArchivoStorage {
 
     byte[] leer(String referencia);
 
+    /** Borra el archivo; si ya no existe, no hace nada */
+    void eliminar(String referencia);
 
     /** Guarda el contenido en la tabla "archivo": sobrevive a reinicios y despliegues del servidor */
     @Component
@@ -61,6 +63,19 @@ public interface ArchivoStorage {
                 .map(ArchivoGuardado::getContenido)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "El archivo ya no está disponible."));
         }
+
+        @Override
+        @Transactional
+        public void eliminar(String referencia) {
+            if (referencia.startsWith(Local.PREFIJO)) {
+                local.eliminar(referencia);
+            } else if (referencia.matches(PREFIJO + "\\d+")) {
+                long id = Long.parseLong(referencia.substring(PREFIJO.length()));
+                if (repo.existsById(id)) {
+                    repo.deleteById(id);
+                }
+            }
+        }
     }
 
     /** Carpeta local: solo para desarrollo y para leer documentos antiguos */
@@ -87,14 +102,27 @@ public interface ArchivoStorage {
             }
         }
 
-        @Override
-        public byte[] leer(String referencia) {
-            String nombre = referencia.replaceFirst("^" + PREFIJO, "");
-            // evita rutas fuera de la carpeta (p. ej. "../")
-            Path ruta = carpeta.resolve(nombre).normalize();
+        /** Ruta del archivo dentro de la carpeta; rechaza rutas que salgan de ella (p. ej. "../") */
+        private Path ruta(String referencia) {
+            Path ruta = carpeta.resolve(referencia.replaceFirst("^" + PREFIJO, "")).normalize();
             if (!ruta.startsWith(carpeta.normalize())) {
                 throw new IllegalArgumentException("Referencia de archivo no válida");
             }
+            return ruta;
+        }
+
+        @Override
+        public void eliminar(String referencia) {
+            try {
+                Files.deleteIfExists(ruta(referencia));
+            } catch (IOException e) {
+                throw new UncheckedIOException("No fue posible borrar el archivo", e);
+            }
+        }
+
+        @Override
+        public byte[] leer(String referencia) {
+            Path ruta = ruta(referencia);
             if (!Files.exists(ruta)) {
                 // en Render el disco se borra al reiniciar: el archivo antiguo pudo perderse
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "El archivo ya no está disponible. Pide al conductor que lo vuelva a subir.");
