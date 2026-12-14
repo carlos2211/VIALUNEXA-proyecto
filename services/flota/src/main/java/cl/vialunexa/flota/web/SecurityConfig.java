@@ -25,6 +25,7 @@ public class SecurityConfig {
                 // revisión y listados: administrador
                 .requestMatchers(HttpMethod.GET, "/api/conductores", "/api/vehiculos", "/api/documentos/pendientes").hasRole("admin")
                 .requestMatchers(HttpMethod.PATCH, "/api/documentos/*/revision").hasRole("admin")
+                .requestMatchers(HttpMethod.DELETE, "/api/conductores/*").hasRole("admin")
                 // archivo y habilitación: admin o el conductor dueño (se valida en el controlador)
                 .requestMatchers("/api/documentos/*/archivo", "/api/conductores/*/habilitacion").hasAnyRole("admin", "conductor")
                 // datos públicos del conductor asignado (los ve el cliente en su reserva)

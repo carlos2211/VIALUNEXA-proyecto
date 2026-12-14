@@ -21,6 +21,7 @@ public class SecurityConfig {
                 .requestMatchers("/actuator/health/**", "/api/version", "/", "/error").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/cotizaciones").permitAll()
                 .requestMatchers("/api/reservas/*/asignacion").hasRole("admin")
+                .requestMatchers(HttpMethod.GET, "/api/reservas/activas").hasRole("admin")
                 .requestMatchers(HttpMethod.PATCH, "/api/soporte/*").hasRole("admin")
                 .requestMatchers("/api/servicios-asignados/**").hasRole("conductor")
                 .requestMatchers("/api/reservas/**", "/api/soporte/**").authenticated()

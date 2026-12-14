@@ -14,7 +14,15 @@ export function AssignmentSummary({ booking, fleet }: { booking: Booking; fleet:
   const driver = findById(fleet.drivers, booking.driverId)
   // Si no se asigno un vehículo explicito, se muestra el del conductor
   const vehicle = findById(fleet.vehicles, booking.vehicleId) ?? vehicleOf(fleet, driver)
-  if (!driver && !vehicle) return null
+  if (!driver && !vehicle) {
+    // el conductor asignado se eliminó de la flota: el viaje queda en el historial
+    return booking.driverId ? (
+      <div className="assignment">
+        <b>Servicio asignado</b>
+        <p className="hint">El conductor de este viaje ya no está registrado en la flota.</p>
+      </div>
+    ) : null
+  }
 
   return (
     <div className="assignment">

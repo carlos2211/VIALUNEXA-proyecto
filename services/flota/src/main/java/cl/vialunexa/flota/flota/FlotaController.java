@@ -10,6 +10,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -79,6 +80,13 @@ public class FlotaController {
     @GetMapping("/api/conductores")
     public List<ConductorResponse> conductores() {
         return flota.listar();
+    }
+
+    /** Solo administrador (ver SecurityConfig). 409 si el conductor tiene viajes pendientes o en curso. */
+    @DeleteMapping("/api/conductores/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void eliminarConductor(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
+        flota.eliminarConductor(id, jwt.getTokenValue());
     }
 
     @GetMapping("/api/vehiculos")

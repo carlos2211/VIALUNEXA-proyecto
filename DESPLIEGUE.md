@@ -131,7 +131,7 @@ Cuentas de prueba (creadas al iniciar usuarios-service): `admin@vialunexa.cl / a
 |---|---|---|
 | `VITE_API_URL` | web (al compilar) | URL pública del API Gateway |
 | `VITE_GOOGLE_MAPS_KEY` | web (al compilar) | Clave de Google Maps (opcional) |
-| `USUARIOS_URL`, `CATALOGO_URL`, `FLOTA_URL`, `RESERVAS_URL` | gateway (y reservas) | Dónde está cada servicio |
+| `USUARIOS_URL`, `CATALOGO_URL`, `FLOTA_URL`, `RESERVAS_URL` | gateway, reservas (catálogo y flota) y flota (reservas, para no eliminar conductores con viajes activos) | Dónde está cada servicio |
 | `JWKS_URL` | gateway, catálogo, flota, reservas | Clave pública de usuarios para validar los JWT |
 | `CORS_ORIGINS` | gateway | Dominios del frontend autorizados |
 | `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` | usuarios | Claves RSA (PEM) para firmar los JWT |

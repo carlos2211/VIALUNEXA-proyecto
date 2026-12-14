@@ -21,4 +21,8 @@ interface DocumentoRepository extends JpaRepository<Documento, Long> {
     Optional<Documento> findFirstByTipoAndVehiculoIdOrderBySubidoEnDescIdDesc(String tipo, Long vehiculoId);
 
     List<Documento> findByEstadoOrderBySubidoEn(String estado);
+
+    List<Documento> findByConductorId(Long conductorId);
+
+    List<Documento> findByVehiculoIdIn(List<Long> vehiculoIds);
 }

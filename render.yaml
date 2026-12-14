@@ -102,6 +102,8 @@ services:
     envVars:
       - key: JWKS_URL
         value: https://vialunexa-usuarios.onrender.com/.well-known/jwks.json
+      - key: RESERVAS_URL
+        value: https://vialunexa-reservas.onrender.com
       - key: DB_URL
         sync: false
       - key: DB_USER
