@@ -3,12 +3,13 @@
 Plataforma web (mobile-first) de reservas de traslados privados y servicios de conductor.
 Proyecto del Grupo 19 (Alberto Diaz, Carlos Orrego y Enzo Meschi) para Taller Aplicado de Software (TSY2201), Duoc UC.
 
-> **Estado actual:** prototipo de frontend. Los datos y las sesiones se guardan en el navegador (localStorage).
+> **Estado actual:** el frontend consume los microservicios a través del API Gateway; los datos están en
+> Oracle Autonomous Database y los documentos y fotos en Amazon S3 (con copia en Oracle).
 > El backend se organiza en **microservicios Spring Boot** con un API Gateway y Oracle Cloud:
 > ver [ARQUITECTURA.md](ARQUITECTURA.md) (servicios, comunicación y estado de cada uno).
 > Los microservicios están en [`services/`](services/) (gateway, usuarios, catálogo, flota y reservas),
 > cada uno con sus pruebas, su Dockerfile y su despliegue continuo (Docker + GitHub Actions + Render):
-> ver [DESPLIEGUE.md](DESPLIEGUE.md). El frontend se conecta a ellos en la semana 7.
+> ver [DESPLIEGUE.md](DESPLIEGUE.md).
 
 ## Requisitos
 

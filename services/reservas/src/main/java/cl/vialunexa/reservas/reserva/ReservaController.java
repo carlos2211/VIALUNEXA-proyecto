@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -67,6 +68,12 @@ public class ReservaController {
         return reservas.obtener(id, usuario(jwt));
     }
 
+    /** F03: consulta por código (el cliente solo las suyas, el conductor las asignadas, el admin todas) */
+    @GetMapping("/api/reservas/codigo/{codigo}")
+    public ReservaResponse porCodigo(@PathVariable String codigo, @AuthenticationPrincipal Jwt jwt) {
+        return reservas.obtenerPorCodigo(codigo, usuario(jwt));
+    }
+
     @PatchMapping("/api/reservas/{id}/estado")
     public ReservaResponse estado(@PathVariable long id, @Valid @RequestBody EstadoRequest r, @AuthenticationPrincipal Jwt jwt) {
         return reservas.cambiarEstado(id, r.estado(), usuario(jwt));
@@ -84,8 +91,9 @@ public class ReservaController {
 
     /** Solo administrador (ver SecurityConfig) */
     @GetMapping("/api/reservas/activas")
-    public ReservaService.ViajesActivos activas(@RequestParam long conductor) {
-        return reservas.viajesActivos(conductor);
+    public ReservaService.ViajesRecurso activas(@RequestParam(required = false) Long conductor,
+        @RequestParam(required = false) Long vehiculo) {
+        return reservas.viajesDe(conductor, vehiculo);
     }
 
     @GetMapping("/api/servicios-asignados")

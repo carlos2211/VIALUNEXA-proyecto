@@ -110,6 +110,18 @@ services:
         sync: false
       - key: DB_PASSWORD
         sync: false
+      # Fotos y documentos en S3 (AWS Academy) con copia en Oracle. Si faltan o vencen
+      # las credenciales del laboratorio, el servicio sigue funcionando con la copia en Oracle.
+      - key: S3_BUCKET
+        sync: false
+      - key: AWS_REGION
+        value: us-east-1
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_SESSION_TOKEN
+        sync: false
 
   # -------------------------------------------------------------- reservas-service
   - type: web

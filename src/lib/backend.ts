@@ -91,6 +91,8 @@ export interface VehiculoApi {
   capacidad: number
   descripcion: string | null
   activo: boolean
+  /** Ruta de la foto (con versión) o null */
+  foto: string | null
   permiso: EstadoDocumentoApi
 }
 
@@ -102,6 +104,8 @@ export interface ConductorApi {
   claseLicencia: string
   descripcion: string | null
   activo: boolean
+  /** Ruta de la foto (con versión) o null */
+  foto: string | null
   licencia: EstadoDocumentoApi
   vehiculos: VehiculoApi[]
 }
@@ -110,7 +114,8 @@ export interface ResumenConductorApi {
   id: number
   nombre: string
   descripcion: string | null
-  vehiculo: { id: number; marcaModelo: string; patente: string; anio: number; descripcion: string | null } | null
+  foto: string | null
+  vehiculo: { id: number; marcaModelo: string; patente: string; anio: number; descripcion: string | null; foto: string | null } | null
 }
 
 /** Documento y revisión en el formato de las pantallas (sin documento: ambos indefinidos) */
@@ -129,10 +134,11 @@ export function aFlota(c: ConductorApi): { driver: FleetEntry; vehicles: FleetEn
     kind: 'driver',
     name: c.nombre,
     detail: c.descripcion ?? '',
-    photo: '',
+    photo: c.foto ?? '',
     userId,
     phone: c.telefono ?? '',
     license: c.claseLicencia,
+    active: c.activo,
     ...documentoDe(c.licencia),
   }
   const vehicles = c.vehiculos.map<FleetEntry>(v => ({
@@ -140,11 +146,12 @@ export function aFlota(c: ConductorApi): { driver: FleetEntry; vehicles: FleetEn
     kind: 'vehicle',
     name: v.marcaModelo,
     detail: v.descripcion ?? '',
-    photo: '',
+    photo: v.foto ?? '',
     userId,
     plate: v.patente,
     year: String(v.anio),
     capacity: v.capacidad,
+    active: v.activo,
     ...documentoDe(v.permiso),
   }))
   return { driver, vehicles }
@@ -152,10 +159,10 @@ export function aFlota(c: ConductorApi): { driver: FleetEntry; vehicles: FleetEn
 
 /** Resumen público del conductor asignado (lo que ve el cliente) */
 export function aFlotaPublica(r: ResumenConductorApi): { driver: FleetEntry; vehicle?: FleetEntry } {
-  const driver: FleetEntry = { id: String(r.id), kind: 'driver', name: r.nombre, detail: r.descripcion ?? '', photo: '' }
+  const driver: FleetEntry = { id: String(r.id), kind: 'driver', name: r.nombre, detail: r.descripcion ?? '', photo: r.foto ?? '' }
   const v = r.vehiculo
   const vehicle: FleetEntry | undefined = v
-    ? { id: String(v.id), kind: 'vehicle', name: v.marcaModelo, detail: v.descripcion ?? '', photo: '', plate: v.patente, year: String(v.anio) }
+    ? { id: String(v.id), kind: 'vehicle', name: v.marcaModelo, detail: v.descripcion ?? '', photo: v.foto ?? '', plate: v.patente, year: String(v.anio) }
     : undefined
   return { driver, vehicle }
 }
@@ -184,6 +191,15 @@ export interface ReservaApi {
   estado: BookingStatus
   creadoEn: string
   asignacion: { conductorId: number; vehiculoId: number | null } | null
+  reasignaciones: {
+    fecha: string
+    estadoReserva: BookingStatus
+    conductorAnterior: number
+    vehiculoAnterior: number | null
+    conductorNuevo: number
+    vehiculoNuevo: number | null
+    motivo: string | null
+  }[]
 }
 
 export function aBooking(r: ReservaApi, servicios: ServiceType[]): Booking {
@@ -212,6 +228,15 @@ export function aBooking(r: ReservaApi, servicios: ServiceType[]): Booking {
     driverId: r.asignacion ? String(r.asignacion.conductorId) : '',
     vehicleId: r.asignacion?.vehiculoId != null ? String(r.asignacion.vehiculoId) : '',
     userId: String(r.clienteId),
+    reassignments: (r.reasignaciones ?? []).map(x => ({
+      date: x.fecha,
+      status: x.estadoReserva,
+      fromDriver: String(x.conductorAnterior),
+      fromVehicle: x.vehiculoAnterior != null ? String(x.vehiculoAnterior) : '',
+      toDriver: String(x.conductorNuevo),
+      toVehicle: x.vehiculoNuevo != null ? String(x.vehiculoNuevo) : '',
+      reason: x.motivo ?? '',
+    })),
   }
 }
 

@@ -15,10 +15,12 @@ import {
   type TipoServicioApi,
 } from '../lib/backend'
 import { DEFAULT_RATES } from '../lib/constants'
+import { compressPhoto } from '../lib/images'
 import type {
   Booking,
   BookingStatus,
   Fleet,
+  FleetEntry,
   NewBooking,
   RatesConfig,
   ServiceType,
@@ -71,17 +73,21 @@ interface AppData {
   refresh: () => Promise<void>
   createBooking: (b: NewBooking) => Promise<Booking>
   setBookingStatus: (b: Booking, status: BookingStatus) => Promise<void>
-  /** driverId vacío quita la asignación */
-  assign: (b: Booking, driverId: string, vehicleId: string) => Promise<void>
+  /** driverId vacío quita la asignación; reason es obligatorio para reemplazar en un viaje en curso */
+  assign: (b: Booking, driverId: string, vehicleId: string, reason?: string) => Promise<void>
+  /** Consulta una reserva por su código (F03); lanza ApiError 404 si no existe o no es visible */
+  findByCode: (code: string) => Promise<Booking>
   advanceTrip: (b: Booking, status: BookingStatus) => Promise<void>
   saveRates: (c: RatesConfig) => Promise<void>
   addTicket: (t: TicketInput) => Promise<void>
   updateTicket: (t: SupportTicket, status: TicketStatus, reply?: string) => Promise<void>
-  saveMyDriver: (d: DriverInput, licencia?: File | null) => Promise<void>
-  saveMyVehicle: (v: VehicleInput, permiso?: File | null) => Promise<void>
+  saveMyDriver: (d: DriverInput, licencia?: File | null, foto?: File | null) => Promise<void>
+  saveMyVehicle: (v: VehicleInput, permiso?: File | null, foto?: File | null) => Promise<void>
   reviewDocument: (docId: number, approve: boolean, note: string) => Promise<void>
   /** Elimina al conductor con su vehículo y documentos (el servidor lo rechaza si tiene viajes activos) */
   deleteDriver: (driverId: string) => Promise<void>
+  /** Desactiva o reactiva un conductor o vehículo (el servidor rechaza desactivar si tiene viajes activos) */
+  setFleetActive: (entry: FleetEntry, active: boolean) => Promise<void>
 }
 
 const AppDataContext = createContext<AppData | null>(null)
@@ -273,15 +279,19 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       reemplazar(await patch<ReservaApi>(`/api/reservas/${b.apiId}/estado`, { estado: status }))
     },
 
-    assign: async (b, driverId, vehicleId) => {
+    assign: async (b, driverId, vehicleId, reason) => {
       const r = driverId
         ? await post<ReservaApi>(`/api/reservas/${b.apiId}/asignacion`, {
             conductorId: Number(driverId),
             vehiculoId: vehicleId ? Number(vehicleId) : null,
+            motivo: reason?.trim() || null,
           })
         : await del<ReservaApi>(`/api/reservas/${b.apiId}/asignacion`)
       reemplazar(r)
     },
+
+    findByCode: async code =>
+      conServicios(await get<ReservaApi>(`/api/reservas/codigo/${encodeURIComponent(code.trim().toUpperCase())}`)),
 
     advanceTrip: async (b, status) => {
       reemplazar(await patch<ReservaApi>(`/api/servicios-asignados/${b.apiId}/estado`, { estado: status }))
@@ -320,7 +330,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setTickets(list => list.map(x => (x.apiId === r.apiId ? r : x)))
     },
 
-    saveMyDriver: async (d, licencia) => {
+    saveMyDriver: async (d, licencia, foto) => {
       await put<ConductorApi>('/api/conductores/me', {
         nombre: d.name,
         telefono: d.phone,
@@ -328,11 +338,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         descripcion: d.detail || null,
       })
       if (licencia) await subirDocumento('licencia_conducir', licencia)
+      if (foto) await subirFoto('/api/conductores/me/foto', foto)
       const ficha = await miFicha()
       setFleet(ficha ? flotaDe([ficha]) : EMPTY_FLEET)
     },
 
-    saveMyVehicle: async (v, permiso) => {
+    saveMyVehicle: async (v, permiso, foto) => {
       await put('/api/vehiculos/me', {
         marcaModelo: v.name,
         patente: v.plate,
@@ -341,6 +352,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         descripcion: v.detail || null,
       })
       if (permiso) await subirDocumento('permiso_circulacion', permiso)
+      if (foto) await subirFoto('/api/vehiculos/me/foto', foto)
       const ficha = await miFicha()
       setFleet(ficha ? flotaDe([ficha]) : EMPTY_FLEET)
     },
@@ -354,9 +366,21 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       await del(`/api/conductores/${driverId}`)
       setFleet(flotaDe(await get<ConductorApi[]>('/api/conductores')))
     },
+
+    setFleetActive: async (entry, active) => {
+      await patch(`/api/${entry.kind === 'driver' ? 'conductores' : 'vehiculos'}/${entry.id}/activo`, { activo: active })
+      setFleet(flotaDe(await get<ConductorApi[]>('/api/conductores')))
+    },
   }
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>
+}
+
+/** Sube la foto comprimida (CP-CON-02); flota-service la guarda en S3 con copia en la base de datos */
+async function subirFoto(ruta: string, archivo: File) {
+  const form = new FormData()
+  form.append('archivo', await compressPhoto(archivo))
+  return api('PUT', ruta, undefined, { form })
 }
 
 function subirDocumento(tipo: 'licencia_conducir' | 'permiso_circulacion', archivo: File) {

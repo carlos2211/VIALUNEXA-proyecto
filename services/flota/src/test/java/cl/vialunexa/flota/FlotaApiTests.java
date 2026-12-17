@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -160,7 +162,59 @@ class FlotaApiTests {
     }
 
     @Test
-    void elAdminEliminaAlConductorSoloSiNoTieneViajesActivos() throws Exception {
+    void desactivarEsLaAccionPrincipalYSeBloqueaConViajesActivos() throws Exception {
+        long[] ids = registrarConductorCompleto(16, "LBTR12");
+        String habilitacion = "/api/conductores/" + ids[0] + "/habilitacion?vehiculo=" + ids[1];
+        mvc.perform(patch("/api/documentos/" + ids[2] + "/revision").with(admin()).contentType(MediaType.APPLICATION_JSON).content("{\"aprobado\":true}"));
+        mvc.perform(patch("/api/documentos/" + ids[3] + "/revision").with(admin()).contentType(MediaType.APPLICATION_JSON).content("{\"aprobado\":true}"));
+        mvc.perform(get(habilitacion).with(admin())).andExpect(jsonPath("$.habilitado").value(true));
+
+        String conductorUrl = "/api/conductores/" + ids[0] + "/activo";
+        String vehiculoUrl = "/api/vehiculos/" + ids[1] + "/activo";
+        // solo el administrador; el cuerpo es obligatorio
+        mvc.perform(patch(conductorUrl).with(conductor(16)).contentType(MediaType.APPLICATION_JSON).content("{\"activo\":false}"))
+            .andExpect(status().isForbidden());
+        mvc.perform(patch(conductorUrl).with(admin()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isBadRequest());
+
+        // con viajes pendientes o en curso no se puede desactivar
+        when(reservas.viajes(eq(ids[0]), isNull(), anyString())).thenReturn(new ReservasClient.Viajes(List.of("RC-AAA1111"), 3));
+        when(reservas.viajes(isNull(), eq(ids[1]), anyString())).thenReturn(new ReservasClient.Viajes(List.of("RC-AAA1111"), 3));
+        mvc.perform(patch(conductorUrl).with(admin()).contentType(MediaType.APPLICATION_JSON).content("{\"activo\":false}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value(containsString("RC-AAA1111")));
+        mvc.perform(patch(vehiculoUrl).with(admin()).contentType(MediaType.APPLICATION_JSON).content("{\"activo\":false}"))
+            .andExpect(status().isConflict());
+
+        // terminados esos viajes, se desactiva y deja de estar habilitado (con el motivo correcto)
+        when(reservas.viajes(eq(ids[0]), isNull(), anyString())).thenReturn(new ReservasClient.Viajes(List.of(), 3));
+        when(reservas.viajes(isNull(), eq(ids[1]), anyString())).thenReturn(new ReservasClient.Viajes(List.of(), 3));
+        mvc.perform(patch(vehiculoUrl).with(admin()).contentType(MediaType.APPLICATION_JSON).content("{\"activo\":false}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.activo").value(false));
+        mvc.perform(get(habilitacion).with(admin()))
+            .andExpect(jsonPath("$.habilitado").value(false))
+            .andExpect(jsonPath("$.motivo").value("El vehículo está desactivado."));
+        mvc.perform(patch(conductorUrl).with(admin()).contentType(MediaType.APPLICATION_JSON).content("{\"activo\":false}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.activo").value(false));
+        mvc.perform(get(habilitacion).with(admin())).andExpect(jsonPath("$.motivo").value("El conductor está desactivado."));
+
+        // con historial no se puede eliminar: se sugiere desactivar
+        mvc.perform(delete("/api/conductores/" + ids[0]).with(admin()))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value(containsString("Desactívalo")));
+
+        // reactivar no tiene restricciones y vuelve a quedar habilitado
+        mvc.perform(patch(conductorUrl).with(admin()).contentType(MediaType.APPLICATION_JSON).content("{\"activo\":true}"))
+            .andExpect(jsonPath("$.activo").value(true));
+        mvc.perform(patch(vehiculoUrl).with(admin()).contentType(MediaType.APPLICATION_JSON).content("{\"activo\":true}"))
+            .andExpect(jsonPath("$.activo").value(true));
+        mvc.perform(get(habilitacion).with(admin())).andExpect(jsonPath("$.habilitado").value(true));
+        mvc.perform(patch("/api/conductores/999/activo").with(admin()).contentType(MediaType.APPLICATION_JSON).content("{\"activo\":true}"))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void elAdminEliminaAlConductorSoloSiNuncaTuvoViajes() throws Exception {
         long[] ids = registrarConductorCompleto(15, "KJRT45");
         String url = "/api/conductores/" + ids[0];
         assertEquals(2, jdbc.queryForObject("select count(*) from archivo", Integer.class));
@@ -169,14 +223,14 @@ class FlotaApiTests {
         mvc.perform(delete(url).with(conductor(15))).andExpect(status().isForbidden());
 
         // con viajes pendientes o en curso se rechaza y se indica cuáles
-        when(reservas.viajesActivos(eq(ids[0]), anyString())).thenReturn(List.of("RC-AAA1111", "RC-BBB2222"));
+        when(reservas.viajes(eq(ids[0]), isNull(), anyString())).thenReturn(new ReservasClient.Viajes(List.of("RC-AAA1111", "RC-BBB2222"), 2));
         mvc.perform(delete(url).with(admin()))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.detail").value(containsString("RC-AAA1111, RC-BBB2222")));
         mvc.perform(get("/api/conductores").with(admin())).andExpect(jsonPath("$.length()").value(1));
 
-        // sin viajes activos: se borran la ficha, el vehículo, los documentos y sus archivos
-        when(reservas.viajesActivos(eq(ids[0]), anyString())).thenReturn(List.of());
+        // sin ningún viaje: se borran la ficha, el vehículo, los documentos y sus archivos
+        when(reservas.viajes(eq(ids[0]), isNull(), anyString())).thenReturn(new ReservasClient.Viajes(List.of(), 0));
         mvc.perform(delete(url).with(admin())).andExpect(status().isNoContent());
         mvc.perform(get("/api/conductores").with(admin())).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(get("/api/vehiculos").with(admin())).andExpect(jsonPath("$.length()").value(0));
@@ -185,5 +239,58 @@ class FlotaApiTests {
         // el usuario ya no tiene ficha (podría registrarse de nuevo) y eliminar otra vez da 404
         mvc.perform(get("/api/conductores/me").with(conductor(15))).andExpect(status().isNotFound());
         mvc.perform(delete(url).with(admin())).andExpect(status().isNotFound());
+    }
+
+    static final byte[] PNG = { (byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 1, 2 };
+
+    @Test
+    void fotosDelConductorYDelVehiculo() throws Exception {
+        long[] ids = registrarConductorCompleto(17, "MFTR33");
+        assertEquals(2, jdbc.queryForObject("select count(*) from archivo", Integer.class));
+        mvc.perform(get("/api/vehiculos/" + ids[1] + "/foto").with(admin())).andExpect(status().isNotFound());
+
+        // tipo no permitido y acceso de otro rol
+        mvc.perform(multipart(HttpMethod.PUT, "/api/conductores/me/foto")
+                .file(new MockMultipartFile("archivo", "cv.pdf", "application/pdf", new byte[] { 1 })).with(conductor(17)))
+            .andExpect(status().isBadRequest());
+        mvc.perform(multipart(HttpMethod.PUT, "/api/conductores/me/foto")
+                .file(new MockMultipartFile("archivo", "yo.png", "image/png", PNG)).with(admin()))
+            .andExpect(status().isForbidden());
+
+        // el conductor sube su foto y la de su vehículo
+        String r1 = mvc.perform(multipart(HttpMethod.PUT, "/api/conductores/me/foto")
+                .file(new MockMultipartFile("archivo", "yo.png", "image/png", PNG)).with(conductor(17)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.foto").value(org.hamcrest.Matchers.startsWith("/api/conductores/" + ids[0] + "/foto?v=")))
+            .andReturn().getResponse().getContentAsString();
+        mvc.perform(multipart(HttpMethod.PUT, "/api/vehiculos/me/foto")
+                .file(new MockMultipartFile("archivo", "auto.jpg", "image/jpeg", new byte[] { (byte) 0xFF, (byte) 0xD8, 1 })).with(conductor(17)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.vehiculos[0].foto").value(org.hamcrest.Matchers.startsWith("/api/vehiculos/" + ids[1] + "/foto?v=")));
+        assertEquals(4, jdbc.queryForObject("select count(*) from archivo", Integer.class));
+
+        // cualquier usuario conectado la ve (como el nombre y la patente); sin sesión, no
+        RequestPostProcessor cliente = jwt().jwt(j -> j.subject("3").claim("rol", "cliente")).authorities(new SimpleGrantedAuthority("ROLE_cliente"));
+        mvc.perform(get("/api/conductores/" + ids[0] + "/foto").with(cliente))
+            .andExpect(status().isOk())
+            .andExpect(content().contentType("image/png"))
+            .andExpect(content().bytes(PNG));
+        mvc.perform(get("/api/vehiculos/" + ids[1] + "/foto").with(cliente)).andExpect(content().contentType("image/jpeg"));
+        mvc.perform(get("/api/conductores/" + ids[0] + "/foto")).andExpect(status().isUnauthorized());
+
+        // reemplazar: cambia la versión de la ruta y la foto anterior se borra
+        String r2 = mvc.perform(multipart(HttpMethod.PUT, "/api/conductores/me/foto")
+                .file(new MockMultipartFile("archivo", "yo2.png", "image/png", new byte[] { (byte) 0x89, 'P', 'N', 'G', 9 })).with(conductor(17)))
+            .andReturn().getResponse().getContentAsString();
+        org.junit.jupiter.api.Assertions.assertNotEquals((String) JsonPath.read(r1, "$.foto"), (String) JsonPath.read(r2, "$.foto"));
+        assertEquals(4, jdbc.queryForObject("select count(*) from archivo", Integer.class));
+        // el resumen que ve el cliente también trae las fotos
+        mvc.perform(get("/api/conductores/" + ids[0] + "/resumen?vehiculo=" + ids[1]).with(cliente))
+            .andExpect(jsonPath("$.foto").exists()).andExpect(jsonPath("$.vehiculo.foto").exists());
+
+        // al eliminar al conductor (sin viajes) se borran también sus fotos
+        when(reservas.viajes(eq(ids[0]), isNull(), anyString())).thenReturn(new ReservasClient.Viajes(List.of(), 0));
+        mvc.perform(delete("/api/conductores/" + ids[0]).with(admin())).andExpect(status().isNoContent());
+        assertEquals(0, jdbc.queryForObject("select count(*) from archivo", Integer.class));
     }
 }

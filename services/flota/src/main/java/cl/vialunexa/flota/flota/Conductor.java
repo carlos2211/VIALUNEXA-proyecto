@@ -33,6 +33,9 @@ public class Conductor {
 
     private String descripcion;
 
+    @Column(name = "foto_ref")
+    private String fotoRef;
+
     @Convert(converter = NumericBooleanConverter.class)
     private Boolean activo = true;
 
@@ -61,4 +64,9 @@ public class Conductor {
     public String getClaseLicencia() { return claseLicencia; }
     public String getDescripcion() { return descripcion; }
     public boolean isActivo() { return Boolean.TRUE.equals(activo); }
+
+    /** El administrador lo desactiva (no se puede asignar) o lo vuelve a activar */
+    public void setActivo(boolean activo) { this.activo = activo; }
+    public String getFotoRef() { return fotoRef; }
+    public void setFotoRef(String fotoRef) { this.fotoRef = fotoRef; }
 }

@@ -1,4 +1,5 @@
 import { BookingCard } from '../components/BookingCard'
+import { CodeLookup } from '../components/CodeLookup'
 import { Paged } from '../components/Paged'
 import { useAppData } from '../context/AppDataContext'
 import { useAction } from '../hooks/useAction'
@@ -22,11 +23,17 @@ export function AdminView({ hidden }: { hidden: boolean }) {
 
   // reservas-service valida que el conductor y el vehículo estén habilitados y libres en ese horario;
   // si no, responde 409 con el motivo, que se muestra tal cual
-  function save(b: Booking, driverId: string, vehicleId: string) {
+  function save(b: Booking, driverId: string, vehicleId: string, reason?: string) {
     if (!driverId && !b.driverId) return
+    if (b.status === 'En curso' && !confirm(`¿Reemplazar al conductor del viaje ${b.id}, que está en curso?\n\nEl cambio queda registrado con el motivo indicado.`))
+      return
     run(
-      () => assign(b, driverId, vehicleId),
-      driverId ? 'Asignación guardada: la reserva quedó confirmada.' : 'Asignación quitada: la reserva volvió a pendiente.',
+      () => assign(b, driverId, vehicleId, reason),
+      b.status === 'En curso'
+        ? 'Reemplazo registrado: el viaje sigue en curso con el nuevo conductor.'
+        : driverId
+          ? 'Asignación guardada: la reserva quedó confirmada.'
+          : 'Asignación quitada: la reserva volvió a pendiente.',
     )
   }
 
@@ -56,6 +63,8 @@ export function AdminView({ hidden }: { hidden: boolean }) {
         )}
       </div>
 
+      <CodeLookup hint="Busca cualquier reserva por su código, por ejemplo cuando un cliente llama para consultar." />
+
       <div className="card">
         <h2>Solicitudes recibidas</h2>
         {bookings.length ? (
@@ -70,7 +79,7 @@ export function AdminView({ hidden }: { hidden: boolean }) {
                 collapsible
                 admin={{
                   onStatus: s => setStatus(b, s),
-                  onAssign: (d, v) => save(b, d, v),
+                  onAssign: (d, v, m) => save(b, d, v, m),
                   bookings,
                   busy,
                 }}
@@ -86,15 +95,26 @@ export function AdminView({ hidden }: { hidden: boolean }) {
 }
 
 export function FleetView({ hidden }: { hidden: boolean }) {
-  const { fleet, loading, bookings, deleteDriver, refresh } = useAppData()
+  const { fleet, loading, bookings, deleteDriver, setFleetActive, refresh } = useAppData()
   const { busy, run } = useAction()
 
   function remove(d: FleetEntry, vehicles: FleetEntry[]) {
     const extra = vehicles.length ? `, su vehículo (${vehicles.map(v => v.plate ?? v.name).join(', ')})` : ''
-    if (!confirm(`¿Eliminar al conductor ${d.name}?\n\nSe borran su ficha${extra} y sus documentos. Esta acción no se puede deshacer.\nSus viajes ya finalizados se conservan en el historial y su cuenta de usuario sigue activa.`))
+    if (!confirm(`¿Eliminar al conductor ${d.name}?\n\nSe borran su ficha${extra} y sus documentos. Esta acción no se puede deshacer.\nSolo se permite porque nunca tuvo viajes; su cuenta de usuario sigue existiendo.`))
       return
     // si el servidor lo rechaza (por ejemplo, porque tiene un viaje nuevo), se recargan las solicitudes
     void run(() => deleteDriver(d.id), `Conductor ${d.name} eliminado.`).then(ok => {
+      if (!ok) void refresh()
+    })
+  }
+
+  function toggleActive(x: FleetEntry) {
+    const off = x.active === false
+    const nombre = x.kind === 'driver' ? `al conductor ${x.name}` : `el vehículo ${x.plate ?? x.name}`
+    if (!off && !confirm(`¿Desactivar ${nombre}?\n\nNo se le podrán asignar viajes hasta que lo vuelvas a activar. Su ficha, documentos e historial se conservan.`))
+      return
+    const hecho = (x.kind === 'driver' ? 'Conductor ' + x.name : 'Vehículo ' + (x.plate ?? x.name)) + (off ? ' activado.' : ' desactivado.')
+    void run(() => setFleetActive(x, off), hecho).then(ok => {
       if (!ok) void refresh()
     })
   }
@@ -110,7 +130,7 @@ export function FleetView({ hidden }: { hidden: boolean }) {
         <p className="hint">
           <b>{fleet.drivers.length}</b> conductores · <b>{fleet.vehicles.length}</b> vehículos
         </p>
-        {loading ? <p className="hint">Cargando la flota…</p> : <FleetList fleet={fleet} bookings={bookings} busy={busy} onDeleteDriver={remove} />}
+        {loading ? <p className="hint">Cargando la flota…</p> : <FleetList fleet={fleet} bookings={bookings} busy={busy} onToggleActive={toggleActive} onDeleteDriver={remove} />}
       </div>
     </section>
   )

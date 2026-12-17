@@ -77,16 +77,59 @@ public class FlotaController {
 
     // administrador ---------------------------------------------------------
 
+    /** El conductor sube su foto (CP-CON-02) */
+    @PutMapping(value = "/api/conductores/me/foto", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ConductorResponse miFoto(@AuthenticationPrincipal Jwt jwt, @RequestPart MultipartFile archivo) {
+        return flota.subirFoto(usuario(jwt), false, archivo);
+    }
+
+    /** El conductor sube la foto de su vehículo */
+    @PutMapping(value = "/api/vehiculos/me/foto", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ConductorResponse fotoMiVehiculo(@AuthenticationPrincipal Jwt jwt, @RequestPart MultipartFile archivo) {
+        return flota.subirFoto(usuario(jwt), true, archivo);
+    }
+
+    @GetMapping("/api/conductores/{id}/foto")
+    public ResponseEntity<byte[]> fotoConductor(@PathVariable long id) {
+        return imagen(flota.foto(false, id));
+    }
+
+    @GetMapping("/api/vehiculos/{id}/foto")
+    public ResponseEntity<byte[]> fotoVehiculo(@PathVariable long id) {
+        return imagen(flota.foto(true, id));
+    }
+
+    /** La ruta lleva la versión (?v=), así que el navegador puede guardarla en caché */
+    private static ResponseEntity<byte[]> imagen(FlotaService.Archivo a) {
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType(a.mimeType()))
+            .cacheControl(org.springframework.http.CacheControl.maxAge(java.time.Duration.ofDays(30)).cachePrivate())
+            .body(a.datos());
+    }
+
     @GetMapping("/api/conductores")
     public List<ConductorResponse> conductores() {
         return flota.listar();
     }
 
-    /** Solo administrador (ver SecurityConfig). 409 si el conductor tiene viajes pendientes o en curso. */
+    /** Solo administrador (ver SecurityConfig). 409 si el conductor tiene viajes (activos o en su historial). */
     @DeleteMapping("/api/conductores/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void eliminarConductor(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
         flota.eliminarConductor(id, jwt.getTokenValue());
+    }
+
+    /** Solo administrador. Desactivar es la acción principal; 409 si tiene viajes pendientes o en curso. */
+    @PatchMapping("/api/conductores/{id}/activo")
+    public ConductorResponse activoConductor(@PathVariable long id, @Valid @RequestBody FlotaDtos.ActivoRequest r,
+                                             @AuthenticationPrincipal Jwt jwt) {
+        return flota.cambiarActivoConductor(id, r.activo(), jwt.getTokenValue());
+    }
+
+    @PatchMapping("/api/vehiculos/{id}/activo")
+    public VehiculoResponse activoVehiculo(@PathVariable long id, @Valid @RequestBody FlotaDtos.ActivoRequest r,
+                                           @AuthenticationPrincipal Jwt jwt) {
+        return flota.cambiarActivoVehiculo(id, r.activo(), jwt.getTokenValue());
     }
 
     @GetMapping("/api/vehiculos")

@@ -355,8 +355,20 @@ input[readonly]{background:#f3f6f9}
   .fleetvehicles{border-top:0;padding-top:0;border-left:1px dashed #d5e1e9;padding-left:16px}
 }
 .fleetcell .status{display:inline-block;white-space:nowrap}
+.status.fleet-off{background:#e5e7eb;color:#374151}
+.fleet-off .fleetthumb,.fleet-off .photo-placeholder{opacity:.45}
+.fleetcell .fleetactions .danger{width:auto;min-height:38px;padding:6px 12px;font-size:13px}
 
 /* Versión publicada (pie de página) */
 .buildinfo{margin-top:6px;font-size:11px;color:#94a3b8}
 .buildinfo .api-up{color:#15803d}
 .buildinfo .api-down{color:#b45309}
+
+/* F03 consulta por código */
+.lookup{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.lookup .field{flex:1;min-width:200px;margin:0}
+.lookup button{min-height:46px}
+.lookup-result{margin-top:12px;display:grid;gap:8px}
+/* F09 reemplazo de emergencia */
+.assignment.emergency{border:1px solid #fecaca;background:#fef2f2}
+.reassignments ul{margin:6px 0 0;padding-left:18px;display:grid;gap:6px}

@@ -71,7 +71,10 @@ flowchart LR
 | **usuarios-service** | Registro, inicio de sesión, contraseñas con BCrypt, emisión de JWT, roles y perfil | Inicio de sesión y perfiles | `USUARIO` | Carlos |
 | **catalogo-service** | Tarifas configurables con historial y tipos de servicio | F07 | `TARIFA`, `TIPO_SERVICIO` | Alberto (backend) |
 | **flota-service** | Conductores, vehículos, documentos (licencia y permiso de circulación en S3), revisión y **habilitación** | F04, F05 | `CONDUCTOR`, `VEHICULO`, `DOCUMENTO` | Enzo, con apoyo de Alberto |
-| **reservas-service** | Cotización, reservas, pasajeros, **asignación sin traslape**, estados del viaje, soporte por viaje y correos de confirmación | F01, F02, F03, F06, F08, F09 | `RESERVA`, `PASAJERO`, `HISTORIAL_ESTADO`, `TICKET_SOPORTE` | Alberto |
+| **reservas-service** | Cotización, reservas (con la cantidad de pasajeros), **asignación sin traslape**, reemplazo de conductor en ruta, estados del viaje, soporte por viaje y registro de avisos | F01, F02, F03, F06, F09 | `RESERVA`, `ASIGNACION`, `REASIGNACION`, `HISTORIAL_ESTADO`, `TICKET_SOPORTE` | Alberto |
+
+**Cambio de alcance (diciembre 2026):** la función F08 (gestión de pasajeros) se retiró. La reserva
+registra solo la cantidad de pasajeros; la tabla `PASAJERO` se elimina en la migración V3 de reservas.
 
 El **frontend** (Enzo) mantiene las vistas por perfil y reemplaza el almacenamiento local por
 llamadas al gateway, servicio por servicio.
@@ -147,8 +150,11 @@ sequenceDiagram
   servicio se mantienen las tablas, restricciones, claves foráneas e índices. Las relaciones que
   cruzan servicios pasan a ser referencias por id. La regla "solo se asignan conductores
   aprobados" deja de ser un trigger y la aplican `reservas-service` y `flota-service`.
-- Los archivos (licencias, permisos y fotos) se guardan en **Amazon S3**; `flota-service` guarda
-  solo su ruta.
+- Los archivos (licencias, permisos y fotos del conductor y del vehículo) se guardan en **Amazon S3**
+  (`flota/{uuid}.{ext}`) y además se guarda una copia en Oracle (tabla `ARCHIVO`, BLOB). La lectura
+  usa S3 y, si no responde, la copia en Oracle. Así el sistema sigue funcionando cuando vencen las
+  credenciales temporales de AWS Academy (riesgo R06). Las fotos se comprimen en el navegador
+  (JPEG de 1024 px como máximo) y se sirven solo con sesión iniciada.
 
 ## 6. Despliegue
 
@@ -199,13 +205,13 @@ flowchart TB
 
 | Componente | Implementado | Desplegado | Observaciones |
 |---|---|---|---|
-| Frontend | ✅ Sí | ✅ Render | Las pantallas aún usan datos en el navegador; se conectan al gateway en la semana 7. |
-| api-gateway | ✅ Sí (4 pruebas) | ⏳ Al integrar el PR | Rutas a los 4 servicios, validación del JWT y CORS. |
-| usuarios-service | ✅ Sí (7 pruebas) | ⏳ Al integrar el PR | Registro, login con BCrypt, JWT RS256 y clave pública (JWKS). |
-| catalogo-service | ✅ Sí (5 pruebas) | ⏳ Al integrar el PR | Tarifas con historial (admin) y tipos de servicio; reemplaza a `vialunexa-api`. |
-| flota-service | ✅ Sí (5 pruebas) | ⏳ Al integrar el PR | Fichas, vehículos, documentos, revisión y habilitación. Archivos guardados en Oracle (tabla `ARCHIVO`, BLOB) mientras se integra el adaptador de Amazon S3. |
-| reservas-service | ✅ Sí (9 pruebas) | ⏳ Al integrar el PR | Cotización, reservas, asignación validada con flota y sin traslape, estados, soporte. Correos simulados: falta el adaptador SMTP. |
-| Oracle Autonomous Database | 🟡 Migraciones listas | ⬜ No | Cada servicio crea su esquema con Flyway; probado en H2 modo Oracle. Falta crear los usuarios en Oracle Cloud y configurar `DB_URL`. |
+| Frontend | ✅ Sí | ✅ Render | Conectado al gateway (JWT). Búsqueda por código (F03), reemplazo de emergencia (F09), fotos de conductor y vehículo. |
+| api-gateway | ✅ Sí (4 pruebas) | ✅ Render | Rutas a los 4 servicios, validación del JWT y CORS. |
+| usuarios-service | ✅ Sí (7 pruebas) | ✅ Render | Registro, login con BCrypt, JWT RS256 y clave pública (JWKS). |
+| catalogo-service | ✅ Sí (5 pruebas) | ✅ Render | Tarifas con historial (admin) y tipos de servicio; reemplaza a `vialunexa-api`. |
+| flota-service | ✅ Sí (11 pruebas) | ✅ Render | Fichas, vehículos, documentos, fotos, revisión, habilitación y desactivación. Archivos en Amazon S3 con copia en Oracle (BLOB); sin credenciales de S3 usa solo Oracle. |
+| reservas-service | ✅ Sí (11 pruebas) | ✅ Render | Cotización, reservas, consulta por código (F03), asignación validada con flota y sin traslape, reemplazo de emergencia con historial (F09), estados, soporte. Correos simulados (Render gratuito bloquea SMTP; ver CP-INT-03). |
+| Oracle Autonomous Database | ✅ Sí | ✅ Oracle Cloud | Un esquema por servicio, creado con Flyway al desplegar. |
 
 > Los cinco servicios se probaron juntos a través del gateway (flujo completo de reserva,
 > documentos, asignación, viaje, soporte y tarifas: 21 verificaciones) y con flota-service apagado

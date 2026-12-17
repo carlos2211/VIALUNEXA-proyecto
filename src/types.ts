@@ -52,6 +52,20 @@ export interface Booking {
   vehicleId: string
   /** Cliente que creó la solicitud */
   userId?: string
+  /** Reemplazos de conductor o vehículo, del más antiguo al más reciente (F09) */
+  reassignments: Reassignment[]
+}
+
+/** Cambio del conductor o vehículo de un viaje ya asignado */
+export interface Reassignment {
+  date: string
+  /** Estado de la reserva al momento del cambio (En curso = reemplazo de emergencia) */
+  status: BookingStatus
+  fromDriver: string
+  fromVehicle: string
+  toDriver: string
+  toVehicle: string
+  reason: string
 }
 
 /** Datos para solicitar un viaje (el precio lo recalcula el servidor) */
@@ -87,7 +101,7 @@ export interface FleetEntry {
   id: string
   name: string
   detail: string
-  /** Data URL JPEG comprimido, o '' si no tiene foto */
+  /** Ruta de la foto en flota-service (se descarga con el token), o '' si no tiene */
   photo: string
   kind: FleetKind
   plate?: string
@@ -104,6 +118,8 @@ export interface FleetEntry {
   document?: FleetDoc
   /** Revisión del documento por el administrador */
   review?: Review
+  /** false si el administrador lo desactivó (no se le pueden asignar viajes) */
+  active?: boolean
 }
 
 /** Documento guardado en flota-service (el archivo se descarga con la sesión del usuario) */

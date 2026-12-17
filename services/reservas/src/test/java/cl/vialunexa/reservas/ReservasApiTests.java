@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -43,6 +44,7 @@ import cl.vialunexa.reservas.clientes.Clientes.TipoServicio;
 class ReservasApiTests {
 
     @Autowired WebApplicationContext ctx;
+    @Autowired JdbcTemplate jdbc;
     @MockitoBean CatalogoClient catalogo;
     @MockitoBean FlotaClient flota;
     MockMvc mvc;
@@ -99,6 +101,9 @@ class ReservasApiTests {
         mvc.perform(get("/api/reservas").with(como("cliente", 3))).andExpect(jsonPath("$.length()").value(1));
         // otro cliente no ve reservas ajenas
         mvc.perform(get("/api/reservas").with(como("cliente", 4))).andExpect(jsonPath("$.length()").value(0));
+        // CP-INT-03 (modificado): no se envían correos; el aviso queda registrado como Simulado
+        org.junit.jupiter.api.Assertions.assertEquals(List.of(java.util.Map.of("TIPO", "solicitud_recibida", "DESTINATARIO", "cliente@vialunexa.cl", "ESTADO_ENVIO", "Simulado")),
+            jdbc.queryForList("select tipo, destinatario, estado_envio from notificacion"));
     }
 
     @Test
@@ -145,7 +150,12 @@ class ReservasApiTests {
         // flota-service pregunta antes de eliminar al conductor: tiene 2 viajes activos
         mvc.perform(get("/api/reservas/activas?conductor=8").with(como("admin", 1)))
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.codigos.length()").value(2))
+            .andExpect(jsonPath("$.total").value(2));
+        // y lo mismo por vehículo (antes de desactivarlo)
+        mvc.perform(get("/api/reservas/activas?vehiculo=5").with(como("admin", 1)))
             .andExpect(jsonPath("$.codigos.length()").value(2));
+        mvc.perform(get("/api/reservas/activas").with(como("admin", 1))).andExpect(status().isBadRequest());
         mvc.perform(get("/api/reservas/activas?conductor=8").with(como("cliente", 3))).andExpect(status().isForbidden());
         // solo el administrador asigna
         mvc.perform(post("/api/reservas/" + r2 + "/asignacion").with(como("cliente", 3)).contentType(MediaType.APPLICATION_JSON)
@@ -169,9 +179,10 @@ class ReservasApiTests {
             .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"En curso\"}")).andExpect(jsonPath("$.estado").value("En curso"));
         mvc.perform(patch("/api/servicios-asignados/" + r1 + "/estado").with(como("conductor", 2))
             .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"Finalizada\"}")).andExpect(jsonPath("$.estado").value("Finalizada"));
-        // un viaje finalizado ya no impide eliminar al conductor
+        // un viaje finalizado ya no está activo, pero sigue en el historial (no se elimina: se desactiva)
         mvc.perform(get("/api/reservas/activas?conductor=8").with(como("admin", 1)))
-            .andExpect(jsonPath("$.codigos.length()").value(0));
+            .andExpect(jsonPath("$.codigos.length()").value(0))
+            .andExpect(jsonPath("$.total").value(1));
 
         mvc.perform(patch("/api/reservas/" + r2 + "/estado").with(como("cliente", 3))
             .contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"Cancelada\"}")).andExpect(jsonPath("$.estado").value("Cancelada"));

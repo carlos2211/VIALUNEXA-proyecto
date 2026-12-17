@@ -5,7 +5,6 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -32,12 +31,6 @@ public final class ReservaDtos {
         int costoEspera, int total) {
     }
 
-    public record PasajeroRequest(
-        @NotBlank @Size(max = 60) String nombre,
-        @Pattern(regexp = TELEFONO, message = "Teléfono no válido.") String telefono,
-        boolean requiereAsistencia) {
-    }
-
     public record ReservaRequest(
         @NotNull(message = "Elige el tipo de servicio.") Long tipoServicioId,
         @NotNull @Pattern(regexp = "vehiculo|conductor", message = "La modalidad debe ser vehiculo o conductor.") String modalidad,
@@ -52,11 +45,12 @@ public final class ReservaDtos {
         @NotBlank(message = "Ingresa el nombre de contacto.") @Size(min = 5, max = 60) String contactoNombre,
         @NotBlank(message = "Ingresa el teléfono de contacto.") @Pattern(regexp = TELEFONO, message = "Teléfono no válido.") String contactoTelefono,
         @Email(message = "Correo no válido.") @Size(max = 100) String contactoEmail,
-        @Size(max = 500, message = "Máximo 500 caracteres.") String notas,
-        @Valid @Size(max = 8) List<PasajeroRequest> detallePasajeros) {
+        @Size(max = 500, message = "Máximo 500 caracteres.") String notas) {
     }
 
-    public record AsignacionRequest(@NotNull(message = "Elige un conductor.") Long conductorId, Long vehiculoId) {
+    /** motivo: obligatorio para reemplazar al conductor o vehículo de un viaje en curso (F09) */
+    public record AsignacionRequest(@NotNull(message = "Elige un conductor.") Long conductorId, Long vehiculoId,
+        @Size(max = 300, message = "Máximo 300 caracteres.") String motivo) {
     }
 
     public record EstadoRequest(@NotBlank String estado) {
@@ -68,6 +62,11 @@ public final class ReservaDtos {
     public record ReservaResponse(Long id, String codigo, Long clienteId, Long tipoServicioId, String modalidad,
         LocalDateTime inicio, LocalDateTime finEstimado, String origen, String destino, String trayecto, int km,
         int minutosEspera, int pasajeros, String contactoNombre, String contactoTelefono, String contactoEmail,
-        String notas, int precio, String estado, LocalDateTime creadoEn, AsignacionResponse asignacion) {
+        String notas, int precio, String estado, LocalDateTime creadoEn, AsignacionResponse asignacion,
+        List<ReasignacionResponse> reasignaciones) {
+    }
+
+    public record ReasignacionResponse(LocalDateTime fecha, String estadoReserva, Long conductorAnterior,
+        Long vehiculoAnterior, Long conductorNuevo, Long vehiculoNuevo, String motivo) {
     }
 }

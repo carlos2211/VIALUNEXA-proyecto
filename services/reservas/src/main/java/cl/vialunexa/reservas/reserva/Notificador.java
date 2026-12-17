@@ -5,8 +5,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Avisos por correo (adaptador). Esta versión registra el aviso como "Simulado"; para producción
- * se agrega el envío por SMTP con la misma interfaz, sin tocar las reglas de negocio.
+ * Avisos por correo (adaptador). No se envían correos: cada aviso (solicitud recibida y reserva
+ * confirmada) se registra en NOTIFICACION como "Simulado".
+ *
+ * Decisión del proyecto: el plan gratuito de Render bloquea la salida por los puertos SMTP (25, 465 y
+ * 587) y enviar por un proveedor externo o pasar a un plan pagado no era prioritario para esta etapa.
+ * Si más adelante se habilita, basta con enviar el correo aquí (por ejemplo, con la API HTTP de un
+ * proveedor) y registrar "Enviado" o "Fallido", sin tocar las reglas de negocio.
  */
 @Component
 class Notificador {
