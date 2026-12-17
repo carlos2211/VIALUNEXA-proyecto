@@ -9,14 +9,20 @@ import { useForm, type Rules } from '../../hooks/useForm'
 import { useMyFleet } from '../../hooks/useMyFleet'
 import { cleanSpaces, formatPhone, phoneInput, titleCase } from '../../lib/format'
 import { DOC_ACCEPT, DOC_HINT, docRule } from '../../lib/documents'
+import { PHOTO_ACCEPT, PHOTO_HINT, photoCheck } from '../../lib/images'
 import { intRule, personName, phoneCheck, RX, safeText } from '../../lib/validators'
 
 const LICENSES = ['B', 'A1', 'A2', 'A3', 'A4', 'A5']
 const MAX_YEAR = new Date().getFullYear() + 1
 const DOC_FILE_HINT = <div className="filehint">{DOC_HINT} Si no eliges uno, se mantiene el actual.</div>
+const PHOTO_FILE_HINT = <div className="filehint">{PHOTO_HINT} Si no eliges una, se mantiene la actual.</div>
 
-type DriverKey = 'dName' | 'dPhone' | 'dLicense' | 'dDetail' | 'dDoc'
-const DRIVER_FIELDS: DriverKey[] = ['dName', 'dPhone', 'dLicense', 'dDetail', 'dDoc']
+/** Mensaje de éxito según qué archivos se adjuntaron */
+const savedMsg = (base: string, doc: string, photo: boolean, hasDoc: boolean) =>
+  [hasDoc ? doc : base, photo ? 'Foto actualizada.' : ''].filter(Boolean).join(' ')
+
+type DriverKey = 'dName' | 'dPhone' | 'dLicense' | 'dDetail' | 'dDoc' | 'dPhoto'
+const DRIVER_FIELDS: DriverKey[] = ['dName', 'dPhone', 'dLicense', 'dDetail', 'dDoc', 'dPhoto']
 
 function MyDriverForm({ active }: { active: boolean }) {
   const { saveMyDriver } = useAppData()
@@ -30,6 +36,7 @@ function MyDriverForm({ active }: { active: boolean }) {
     dLicense: { required: true },
     dDetail: { maxLen: 80, format: cleanSpaces, check: safeText },
     dDoc: { required: true, file: true, checkFile: docRule('driver', driver?.document) },
+    dPhoto: { file: true, checkFile: photoCheck },
   }
   const initial = () => ({
     dName: driver?.name ?? user?.name ?? '',
@@ -37,6 +44,7 @@ function MyDriverForm({ active }: { active: boolean }) {
     dLicense: driver?.license ?? '',
     dDetail: driver?.detail ?? '',
     dDoc: '',
+    dPhoto: '',
   })
   const form = useForm(rules, initial())
 
@@ -44,7 +52,7 @@ function MyDriverForm({ active }: { active: boolean }) {
   const driverKey = driver ? `${driver.id}-${driver.name}-${driver.license}` : ''
   useEffect(() => {
     if (!active) return
-    form.reset(['dDoc'])
+    form.reset(['dDoc', 'dPhoto'])
     form.setValues(initial())
     form.untouch(DRIVER_FIELDS)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -54,17 +62,18 @@ function MyDriverForm({ active }: { active: boolean }) {
     if (!user || !form.validate(DRIVER_FIELDS)) return
     const f = form.applyFormats(DRIVER_FIELDS)
     const docFile = form.files.dDoc
+    const photoFile = form.files.dPhoto
     const name = f.dName.trim()
     const phone = formatPhone(f.dPhone)
     const ok = await run(
       async () => {
-        await saveMyDriver({ name, phone, license: f.dLicense, detail: f.dDetail.trim() }, docFile)
+        await saveMyDriver({ name, phone, license: f.dLicense, detail: f.dDetail.trim() }, docFile, photoFile)
         // nombre y teléfono de la cuenta quedan iguales a los de la ficha de conductor
         if (name !== user.name || phone !== user.phone) await updateProfile({ name, phone })
       },
-      docFile ? 'Datos guardados. Tu licencia quedó en revisión.' : 'Tus datos fueron guardados.',
+      savedMsg('Tus datos fueron guardados.', 'Datos guardados. Tu licencia quedó en revisión.', !!photoFile, !!docFile),
     )
-    if (ok) form.reset(['dDoc'])
+    if (ok) form.reset(['dDoc', 'dPhoto'])
   }
 
   return (
@@ -111,6 +120,10 @@ function MyDriverForm({ active }: { active: boolean }) {
         <input type="file" {...form.bind('dDoc')} accept={DOC_ACCEPT} />
         {DOC_FILE_HINT}
       </Field>
+      <Field form={form} name="dPhoto" label="Tu foto (opcional)">
+        <input type="file" {...form.bind('dPhoto')} accept={PHOTO_ACCEPT} />
+        {PHOTO_FILE_HINT}
+      </Field>
       <button type="button" className="primary full" onClick={save} disabled={busy}>
         {busy ? 'Guardando…' : 'Guardar mis datos'}
       </button>
@@ -118,8 +131,8 @@ function MyDriverForm({ active }: { active: boolean }) {
   )
 }
 
-type VehicleKey = 'vName' | 'vPlate' | 'vYear' | 'vCapacity' | 'vDetail' | 'vDoc'
-const VEHICLE_FIELDS: VehicleKey[] = ['vName', 'vPlate', 'vYear', 'vCapacity', 'vDetail', 'vDoc']
+type VehicleKey = 'vName' | 'vPlate' | 'vYear' | 'vCapacity' | 'vDetail' | 'vDoc' | 'vPhoto'
+const VEHICLE_FIELDS: VehicleKey[] = ['vName', 'vPlate', 'vYear', 'vCapacity', 'vDetail', 'vDoc', 'vPhoto']
 
 function MyVehicleForm({ active }: { active: boolean }) {
   const { saveMyVehicle } = useAppData()
@@ -149,6 +162,7 @@ function MyVehicleForm({ active }: { active: boolean }) {
     vCapacity: { required: true, check: intRule(1, 20, ' pasajeros') },
     vDetail: { maxLen: 80, format: cleanSpaces, check: safeText },
     vDoc: { required: true, file: true, checkFile: docRule('vehicle', vehicle?.document) },
+    vPhoto: { file: true, checkFile: photoCheck },
   }
   const initial = () => ({
     vName: vehicle?.name ?? '',
@@ -157,13 +171,14 @@ function MyVehicleForm({ active }: { active: boolean }) {
     vCapacity: String(vehicle?.capacity ?? 4),
     vDetail: vehicle?.detail ?? '',
     vDoc: '',
+    vPhoto: '',
   })
   const form = useForm(rules, initial())
 
   const vehicleKey = vehicle ? `${vehicle.id}-${vehicle.plate}-${vehicle.name}` : ''
   useEffect(() => {
     if (!active) return
-    form.reset(['vDoc'])
+    form.reset(['vDoc', 'vPhoto'])
     form.setValues(initial())
     form.untouch(VEHICLE_FIELDS)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -173,6 +188,7 @@ function MyVehicleForm({ active }: { active: boolean }) {
     if (!form.validate(VEHICLE_FIELDS)) return
     const f = form.applyFormats(VEHICLE_FIELDS)
     const docFile = form.files.vDoc
+    const photoFile = form.files.vPhoto
     const ok = await run(
       () =>
         saveMyVehicle(
@@ -184,10 +200,11 @@ function MyVehicleForm({ active }: { active: boolean }) {
             detail: f.vDetail.trim(),
           },
           docFile,
+          photoFile,
         ),
-      docFile ? 'Vehículo guardado. El permiso de circulación quedó en revisión.' : 'Datos del vehículo guardados.',
+      savedMsg('Datos del vehículo guardados.', 'Vehículo guardado. El permiso de circulación quedó en revisión.', !!photoFile, !!docFile),
     )
-    if (ok) form.reset(['vDoc'])
+    if (ok) form.reset(['vDoc', 'vPhoto'])
   }
 
   return (
@@ -243,6 +260,10 @@ function MyVehicleForm({ active }: { active: boolean }) {
           <Field form={form} name="vDoc" label="Permiso de circulación (foto o PDF)">
             <input type="file" {...form.bind('vDoc')} accept={DOC_ACCEPT} />
             {DOC_FILE_HINT}
+          </Field>
+          <Field form={form} name="vPhoto" label="Foto del vehículo (opcional)">
+            <input type="file" {...form.bind('vPhoto')} accept={PHOTO_ACCEPT} />
+            {PHOTO_FILE_HINT}
           </Field>
           <button type="button" className="primary full" onClick={save} disabled={busy}>
             {busy ? 'Guardando…' : 'Guardar vehículo'}

@@ -35,6 +35,12 @@ export function DocStatusBox({ entry }: { entry: FleetEntry }) {
           {status === 'Rechazado' && <>Motivo: {entry.review?.note || 'sin detalle'}. Sube un documento nuevo y guarda.</>}
           {status === 'Sin documento' && `Adjunta tu ${label.toLowerCase()} para que podamos aprobarte.`}
         </span>
+        {entry.active === false && (
+          <span className="hint danger-text">
+            ⏸ {entry.kind === 'driver' ? 'Tu ficha de conductor está desactivada' : 'Este vehículo está desactivado'} por el
+            administrador: no se asignan viajes nuevos. Escríbenos por Soporte si crees que es un error.
+          </span>
+        )}
       </div>
       {entry.document && <DocButton doc={entry.document} label="Ver" />}
     </div>

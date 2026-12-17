@@ -2,11 +2,11 @@ import type { ReactNode } from 'react'
 import { ALL_STATUSES, modeLabel, STAGES } from '../lib/constants'
 import { money } from '../lib/format'
 import type { Booking, BookingStatus, Fleet } from '../types'
-import { AssignmentEditor, AssignmentSummary } from './Assignment'
+import { AssignmentEditor, AssignmentSummary, ReassignmentHistory } from './Assignment'
 
 interface AdminActions {
   onStatus: (status: BookingStatus) => void
-  onAssign: (driverId: string, vehicleId: string) => void
+  onAssign: (driverId: string, vehicleId: string, reason?: string) => void
   /** Todas las reservas (para avisar traslapes de horario al asignar) */
   bookings: Booking[]
   /** Hay una operación en curso: los botones se desactivan */
@@ -77,6 +77,7 @@ export function BookingCard({ booking: b, fleet, admin, children, collapsible, d
         <strong>{money(b.price)}</strong>
       </div>
       <AssignmentSummary booking={b} fleet={fleet} />
+      <ReassignmentHistory booking={b} fleet={fleet} />
       {admin && (
         <>
           <p className="hint">

@@ -71,35 +71,78 @@ export function AssignmentSummary({ booking, fleet }: { booking: Booking; fleet:
   )
 }
 
+/** Reemplazos de conductor o vehículo del viaje (F09). Si quien mira no conoce al conductor anterior (el cliente), se omite el nombre */
+export function ReassignmentHistory({ booking, fleet }: { booking: Booking; fleet: Fleet }) {
+  if (!booking.reassignments.length) return null
+  const nombre = (id: string) => findById(fleet.drivers, id)?.name
+  const vehiculo = (id: string) => {
+    const v = findById(fleet.vehicles, id)
+    return v ? v.plate ?? v.name : undefined
+  }
+  return (
+    <div className="assignment reassignments">
+      <b>Cambios de conductor o vehículo</b>
+      <ul>
+        {booking.reassignments.map((r, i) => {
+          const antes = nombre(r.fromDriver)
+          const ahora = nombre(r.toDriver)
+          const cambioVehiculo = r.fromVehicle !== r.toVehicle && vehiculo(r.fromVehicle) && vehiculo(r.toVehicle)
+          return (
+            <li key={i}>
+              {r.status === 'En curso' ? '🚨 Reemplazo de emergencia durante el viaje' : '🔁 Cambio de asignación'} ·{' '}
+              {r.date.slice(0, 10)} {r.date.slice(11, 16)}
+              {r.fromDriver !== r.toDriver && (
+                <div className="hint">{antes && ahora ? `Conductor: ${antes} → ${ahora}` : 'Se asignó otro conductor.'}</div>
+              )}
+              {cambioVehiculo && (
+                <div className="hint">
+                  Vehículo: {vehiculo(r.fromVehicle)} → {vehiculo(r.toVehicle)}
+                </div>
+              )}
+              {r.reason && <div className="hint">Motivo: {r.reason}</div>}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 interface EditorProps {
   booking: Booking
   fleet: Fleet
   /** Todas las reservas: para marcar a quienes ya tienen un viaje en ese horario */
   bookings: Booking[]
   busy?: boolean
-  onSave: (driverId: string, vehicleId: string) => void
+  /** reason: motivo del reemplazo (obligatorio con el viaje en curso) */
+  onSave: (driverId: string, vehicleId: string, reason?: string) => void
 }
 
 export function AssignmentEditor({ booking, fleet, bookings, busy, onSave }: EditorProps) {
   const [driverId, setDriverId] = useState(booking.driverId)
   const [vehicleId, setVehicleId] = useState(booking.vehicleId)
+  const [reason, setReason] = useState('')
+  // F09: con el viaje en curso solo se permite reemplazar (no quitar), con motivo
+  const emergency = booking.status === 'En curso'
+  const unchanged = driverId === booking.driverId && (booking.mode !== 'vehiculo' || vehicleId === booking.vehicleId)
   const withVehicle = booking.mode === 'vehiculo'
   const taken = busyFor(booking, bookings)
 
   // Solo se ofrecen registros con documentos aprobados (se mantiene visible el asignado actualmente)
   const options = (items: FleetEntry[], current: string, ocupados: Map<string, Booking>) => {
-    const usable = items.filter(x => isApproved(x) || x.id === current)
-    const waiting = items.length - usable.length
+    const usable = items.filter(x => (isApproved(x) && x.active !== false) || x.id === current)
+    const inactive = items.filter(x => x.active === false && x.id !== current).length
+    const waiting = items.length - usable.length - inactive
     return (
       <>
-        <option value="">Sin asignar</option>
+        {!emergency && <option value="">Sin asignar</option>}
         {usable.map(x => {
           const otro = ocupados.get(x.id)
           return (
             <option key={x.id} value={x.id} disabled={!!otro && x.id !== current}>
               {x.name}
               {x.plate ? ' · ' + x.plate : ''}
-              {isApproved(x) ? '' : ' (documentos sin aprobar)'}
+              {x.active === false ? ' (desactivado)' : isApproved(x) ? '' : ' (documentos sin aprobar)'}
               {otro ? ` (ocupado: ${otro.id} de ${otro.time} a ${otro.end.slice(11, 16)})` : ''}
             </option>
           )
@@ -109,13 +152,24 @@ export function AssignmentEditor({ booking, fleet, bookings, busy, onSave }: Edi
             {waiting} más esperando aprobación de documentos
           </option>
         )}
+        {inactive > 0 && (
+          <option disabled value="__inactive">
+            {inactive} {inactive === 1 ? 'desactivado' : 'desactivados'} por el administrador
+          </option>
+        )}
       </>
     )
   }
 
   return (
-    <div className="assignment">
-      <b>Asignación del servicio</b>
+    <div className={emergency ? 'assignment emergency' : 'assignment'}>
+      <b>{emergency ? '🚨 Reemplazo de emergencia' : 'Asignación del servicio'}</b>
+      {emergency && (
+        <p className="hint">
+          El viaje está en curso. Si el conductor o el vehículo no pueden continuar (falla, accidente, problema de salud),
+          elige quién lo reemplaza e indica el motivo: queda registrado y el viaje sigue en curso con el nuevo conductor.
+        </p>
+      )}
       <p className="hint">
         Horario reservado: {booking.time} a {booking.end.slice(11, 16)} (incluye trayecto y espera). No se puede
         asignar a quien ya tenga otro viaje en ese horario.
@@ -145,14 +199,28 @@ export function AssignmentEditor({ booking, fleet, bookings, busy, onSave }: Edi
           </div>
         )}
       </div>
+      {emergency && (
+        <div className="field">
+          <label htmlFor={`m-${booking.id}`}>Motivo del reemplazo</label>
+          <textarea
+            id={`m-${booking.id}`}
+            value={reason}
+            maxLength={300}
+            rows={2}
+            placeholder="Ej.: falla mecánica del vehículo en ruta"
+            onChange={e => setReason(e.target.value)}
+          />
+        </div>
+      )}
       <button
         type="button"
-        className="secondary"
-        disabled={busy}
-        onClick={() => onSave(driverId, withVehicle ? vehicleId : '')}
+        className={emergency ? 'danger' : 'secondary'}
+        disabled={busy || (emergency && (unchanged || !reason.trim()))}
+        onClick={() => onSave(driverId, withVehicle ? vehicleId : '', emergency ? reason : undefined)}
       >
-        {busy ? 'Guardando…' : 'Guardar asignación'}
+        {busy ? 'Guardando…' : emergency ? 'Reemplazar conductor' : 'Guardar asignación'}
       </button>
+      {emergency && unchanged && <p className="hint">Elige otro conductor o vehículo para el reemplazo.</p>}
     </div>
   )
 }

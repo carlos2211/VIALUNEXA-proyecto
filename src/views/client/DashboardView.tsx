@@ -1,5 +1,6 @@
 import { BookingBoard } from '../../components/BookingBoard'
 import { BookingCard } from '../../components/BookingCard'
+import { CodeLookup } from '../../components/CodeLookup'
 import { SupportButton } from '../../components/Support'
 import { useAppData } from '../../context/AppDataContext'
 import { useAuth } from '../../context/AuthContext'
@@ -40,6 +41,8 @@ export function DashboardView({ hidden, justCreated, onNew }: Props) {
           Cotizar un nuevo viaje
         </button>
       </div>
+
+      <CodeLookup hint="Ingresa el código que recibiste al enviar la solicitud (por ejemplo, RC-M1ABC2D) para ver su estado y detalle." />
 
       <BookingBoard
         bookings={mine}
