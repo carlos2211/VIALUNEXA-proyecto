@@ -30,6 +30,9 @@ public final class FlotaDtos {
         @Size(max = 80, message = "Máximo 80 caracteres.") String descripcion) {
     }
 
+    public record ActivoRequest(@NotNull(message = "Indica si queda activo o desactivado.") Boolean activo) {
+    }
+
     public record RevisionRequest(@NotNull(message = "Indica si apruebas el documento.") Boolean aprobado, String nota) {
     }
 
@@ -42,12 +45,13 @@ public final class FlotaDtos {
         }
     }
 
+    /** foto: ruta para descargarla (con versión, para que el navegador no muestre una antigua) o null si no tiene */
     public record VehiculoResponse(Long id, Long conductorId, String marcaModelo, String patente, int anio,
-        int capacidad, String descripcion, boolean activo, EstadoDocumento permiso) {
+        int capacidad, String descripcion, boolean activo, EstadoDocumento permiso, String foto) {
     }
 
     public record ConductorResponse(Long id, Long usuarioId, String nombre, String telefono, String claseLicencia,
-        String descripcion, boolean activo, EstadoDocumento licencia, List<VehiculoResponse> vehiculos) {
+        String descripcion, boolean activo, EstadoDocumento licencia, List<VehiculoResponse> vehiculos, String foto) {
     }
 
     public record DocumentoResponse(Long id, String tipo, Long conductorId, Long vehiculoId, String nombreArchivo,
@@ -55,10 +59,10 @@ public final class FlotaDtos {
     }
 
     /** Datos públicos del conductor asignado y su vehículo: los ve el cliente en su reserva */
-    public record ResumenVehiculo(Long id, String marcaModelo, String patente, int anio, String descripcion) {
+    public record ResumenVehiculo(Long id, String marcaModelo, String patente, int anio, String descripcion, String foto) {
     }
 
-    public record ResumenConductor(Long id, String nombre, String descripcion, ResumenVehiculo vehiculo) {
+    public record ResumenConductor(Long id, String nombre, String descripcion, ResumenVehiculo vehiculo, String foto) {
     }
 
     /** Respuesta que usa reservas-service antes de asignar o iniciar un viaje */

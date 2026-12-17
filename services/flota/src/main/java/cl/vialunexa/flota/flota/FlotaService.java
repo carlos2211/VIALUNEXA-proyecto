@@ -73,24 +73,60 @@ public class FlotaService {
         return conductores.findAll().stream().map(this::respuesta).toList();
     }
 
+    /** Mensaje cuando hay viajes que aún no terminan: hay que cancelarlos o reasignarlos antes */
+    private static ResponseStatusException conViajesActivos(String quien, List<String> activos, String accion) {
+        boolean uno = activos.size() == 1;
+        return new ResponseStatusException(HttpStatus.CONFLICT, quien + " tiene "
+            + (uno ? "1 viaje pendiente o en curso (" : activos.size() + " viajes pendientes o en curso (")
+            + String.join(", ", activos) + "). " + (uno ? "Cancélalo o asígnalo" : "Cancélalos o asígnalos")
+            + " a otro conductor antes de " + accion + ".");
+    }
+
     /**
-     * El administrador elimina a un conductor junto con sus vehículos, documentos y archivos.
-     * No se permite si tiene viajes pendientes o en curso: primero hay que cancelarlos o asignarlos
-     * a otro conductor. Los viajes ya finalizados o cancelados se conservan como historial.
-     * La consulta a reservas-service se hace fuera de la transacción para no retener una conexión
-     * a la base de datos mientras se espera la respuesta.
+     * El administrador desactiva (o vuelve a activar) a un conductor. Desactivado, no se le pueden asignar
+     * viajes ni iniciar los que tenga; por eso no se permite desactivarlo con viajes pendientes o en curso.
+     * Es la acción principal: conserva la ficha, los documentos y el historial de viajes.
+     */
+    public ConductorResponse cambiarActivoConductor(long conductorId, boolean activo, String token) {
+        if (!activo) {
+            existeConductor(conductorId);
+            List<String> activos = reservas.viajes(conductorId, null, token).activos();
+            if (!activos.isEmpty()) throw conViajesActivos("El conductor", activos, "desactivarlo");
+        }
+        return transaccion.execute(s -> {
+            Conductor c = existeConductor(conductorId);
+            c.setActivo(activo);
+            return respuesta(conductores.save(c));
+        });
+    }
+
+    /** Lo mismo para un vehículo: desactivado no se puede asignar */
+    public VehiculoResponse cambiarActivoVehiculo(long vehiculoId, boolean activo, String token) {
+        if (!activo) {
+            existeVehiculo(vehiculoId);
+            List<String> activos = reservas.viajes(null, vehiculoId, token).activos();
+            if (!activos.isEmpty()) throw conViajesActivos("El vehículo", activos, "desactivarlo");
+        }
+        return transaccion.execute(s -> {
+            Vehiculo v = existeVehiculo(vehiculoId);
+            v.setActivo(activo);
+            return respuesta(vehiculos.save(v));
+        });
+    }
+
+    /**
+     * Elimina físicamente al conductor con sus vehículos, documentos y archivos. Solo se permite si nunca
+     * tuvo viajes (por ejemplo, un registro duplicado o de prueba); si tiene historial, se desactiva.
+     * Las consultas a reservas-service se hacen fuera de la transacción para no retener una conexión.
      */
     public void eliminarConductor(long conductorId, String token) {
-        if (!conductores.existsById(conductorId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "El conductor no existe.");
-        }
-        List<String> activos = reservas.viajesActivos(conductorId, token);
-        if (!activos.isEmpty()) {
-            boolean uno = activos.size() == 1;
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "El conductor tiene "
-                + (uno ? "1 viaje pendiente o en curso (" : activos.size() + " viajes pendientes o en curso (")
-                + String.join(", ", activos) + "). " + (uno ? "Cancélalo o asígnalo" : "Cancélalos o asígnalos")
-                + " a otro conductor antes de eliminarlo.");
+        existeConductor(conductorId);
+        ReservasClient.Viajes viajes = reservas.viajes(conductorId, null, token);
+        if (!viajes.activos().isEmpty()) throw conViajesActivos("El conductor", viajes.activos(), "eliminarlo");
+        if (viajes.total() > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "El conductor tiene " + viajes.total()
+                + (viajes.total() == 1 ? " viaje" : " viajes")
+                + " en su historial. Desactívalo en lugar de eliminarlo para conservar ese historial.");
         }
         transaccion.executeWithoutResult(s -> {
             List<Long> idsVehiculos = vehiculos.findByConductorIdOrderById(conductorId).stream().map(Vehiculo::getId).toList();
@@ -99,10 +135,20 @@ public class FlotaService {
                 docs.addAll(documentos.findByVehiculoIdIn(idsVehiculos));
             }
             docs.forEach(d -> archivos.eliminar(d.getArchivoRef()));
+            conductores.findById(conductorId).map(Conductor::getFotoRef).ifPresent(archivos::eliminar);
+            vehiculos.findAllById(idsVehiculos).stream().map(Vehiculo::getFotoRef).filter(java.util.Objects::nonNull).forEach(archivos::eliminar);
             documentos.deleteAll(docs);
             vehiculos.deleteAllById(idsVehiculos);
             conductores.deleteById(conductorId);
         });
+    }
+
+    private Conductor existeConductor(long id) {
+        return conductores.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "El conductor no existe."));
+    }
+
+    private Vehiculo existeVehiculo(long id) {
+        return vehiculos.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "El vehículo no existe."));
     }
 
     // ------------------------------------------------------------------ vehículo
@@ -164,15 +210,83 @@ public class FlotaService {
         }
         Documento d;
         if (Documento.LICENCIA.equals(tipo)) {
-            d = Documento.licencia(c.getId(), archivos.guardar(datos, EXTENSIONES.get(mime)), nombre, mime);
+            d = Documento.licencia(c.getId(), archivos.guardar(datos, EXTENSIONES.get(mime), carpetaDe(c), "licencia"), nombre, mime);
         } else if (Documento.PERMISO.equals(tipo)) {
             Vehiculo v = vehiculos.findByConductorIdOrderById(c.getId()).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Registra tu vehículo antes de subir el permiso de circulación."));
-            d = Documento.permiso(v.getId(), archivos.guardar(datos, EXTENSIONES.get(mime)), nombre, mime);
+            d = Documento.permiso(v.getId(), archivos.guardar(datos, EXTENSIONES.get(mime), carpetaDe(c), "permiso-" + v.getPatente()), nombre, mime);
         } else {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tipo de documento no válido.");
         }
         return respuesta(documentos.save(d));
+    }
+
+    /** Carpeta del conductor en S3: su nombre y su id (dos conductores pueden llamarse igual) */
+    private static String carpetaDe(Conductor c) {
+        return c.getNombre() + " " + c.getId();
+    }
+
+    // ------------------------------------------------------------------ fotos (CP-CON-02)
+
+    private static final Map<String, String> FOTOS = Map.of("image/jpeg", "jpg", "image/png", "png", "image/webp", "webp");
+    private static final int MAX_FOTO = 3 * 1024 * 1024;
+
+    /** El conductor sube su foto o la de su vehículo; reemplaza la anterior. Devuelve su ficha actualizada */
+    @Transactional
+    public ConductorResponse subirFoto(long usuarioId, boolean delVehiculo, MultipartFile archivo) {
+        String mime = archivo.getContentType();
+        if (archivo.isEmpty() || mime == null || !FOTOS.containsKey(mime)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Adjunta una foto JPG, PNG o WEBP.");
+        }
+        if (archivo.getSize() > MAX_FOTO) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La foto no puede superar los 3 MB.");
+        }
+        byte[] datos;
+        try {
+            datos = archivo.getBytes();
+        } catch (java.io.IOException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No se pudo leer la foto.");
+        }
+        Conductor c = fichaDe(usuarioId);
+        String anterior;
+        if (delVehiculo) {
+            Vehiculo v = vehiculos.findByConductorIdOrderById(c.getId()).stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Registra tu vehículo antes de subir su foto."));
+            anterior = v.getFotoRef();
+            v.setFotoRef(archivos.guardar(datos, FOTOS.get(mime), carpetaDe(c), "foto-vehiculo-" + v.getPatente()));
+        } else {
+            anterior = c.getFotoRef();
+            c.setFotoRef(archivos.guardar(datos, FOTOS.get(mime), carpetaDe(c), "foto-conductor"));
+        }
+        if (anterior != null) {
+            archivos.eliminar(anterior);
+        }
+        return respuesta(c);
+    }
+
+    /** Foto del conductor o del vehículo (datos públicos del servicio, como el nombre y la patente) */
+    @Transactional(readOnly = true)
+    public Archivo foto(boolean delVehiculo, long id) {
+        String ref = delVehiculo
+            ? vehiculos.findById(id).map(Vehiculo::getFotoRef).orElse(null)
+            : conductores.findById(id).map(Conductor::getFotoRef).orElse(null);
+        if (ref == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sin foto.");
+        }
+        byte[] datos = archivos.leer(ref);
+        return new Archivo(datos, tipoImagen(datos), delVehiculo ? "vehiculo" : "conductor");
+    }
+
+    /** Tipo de la imagen según sus primeros bytes */
+    private static String tipoImagen(byte[] d) {
+        if (d.length > 3 && (d[0] & 0xFF) == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G') return "image/png";
+        if (d.length > 11 && d[0] == 'R' && d[1] == 'I' && d[2] == 'F' && d[3] == 'F' && d[8] == 'W' && d[9] == 'E') return "image/webp";
+        return "image/jpeg";
+    }
+
+    /** Ruta de la foto con una versión: cambia al reemplazarla, así el navegador no muestra la anterior */
+    private static String fotoUrl(String recurso, Long id, String ref) {
+        return ref == null ? null : "/api/" + recurso + "/" + id + "/foto?v=" + Integer.toHexString(ref.hashCode());
     }
 
     @Transactional(readOnly = true)
@@ -217,14 +331,18 @@ public class FlotaService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Conductor no encontrado."));
         boolean conductorOk = c.isActivo() && licencia(c.getId()).map(d -> Documento.APROBADO.equals(d.getEstado())).orElse(false);
         Boolean vehiculoOk = null;
+        boolean vehiculoInactivo = false;
         if (vehiculoId != null) {
             Vehiculo v = vehiculos.findById(vehiculoId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Vehículo no encontrado."));
+            vehiculoInactivo = !v.isActivo();
             vehiculoOk = v.isActivo() && permiso(v.getId()).map(d -> Documento.APROBADO.equals(d.getEstado())).orElse(false);
         }
         boolean habilitado = conductorOk && (vehiculoOk == null || vehiculoOk);
         String motivo = habilitado ? null
+            : !c.isActivo() ? "El conductor está desactivado."
             : !conductorOk ? "La licencia de conducir del conductor no está aprobada."
+            : vehiculoInactivo ? "El vehículo está desactivado."
             : "El permiso de circulación del vehículo no está aprobado.";
         return new Habilitacion(conductorId, conductorOk, vehiculoId, vehiculoOk, habilitado, motivo);
     }
@@ -235,9 +353,10 @@ public class FlotaService {
         Conductor c = conductores.findById(conductorId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Conductor no encontrado."));
         FlotaDtos.ResumenVehiculo v = vehiculoId == null ? null : vehiculos.findById(vehiculoId)
-            .map(x -> new FlotaDtos.ResumenVehiculo(x.getId(), x.getMarcaModelo(), x.getPatente(), x.getAnio(), x.getDescripcion()))
+            .map(x -> new FlotaDtos.ResumenVehiculo(x.getId(), x.getMarcaModelo(), x.getPatente(), x.getAnio(), x.getDescripcion(),
+                fotoUrl("vehiculos", x.getId(), x.getFotoRef())))
             .orElse(null);
-        return new FlotaDtos.ResumenConductor(c.getId(), c.getNombre(), c.getDescripcion(), v);
+        return new FlotaDtos.ResumenConductor(c.getId(), c.getNombre(), c.getDescripcion(), v, fotoUrl("conductores", c.getId(), c.getFotoRef()));
     }
 
     /** Id de conductor de un usuario (para validar que consulta su propia habilitación) */
@@ -280,13 +399,13 @@ public class FlotaService {
         EstadoDocumento lic = licencia(c.getId()).map(EstadoDocumento::de).orElse(EstadoDocumento.SIN_DOCUMENTO);
         List<VehiculoResponse> vs = vehiculos.findByConductorIdOrderById(c.getId()).stream().map(this::respuesta).toList();
         return new ConductorResponse(c.getId(), c.getUsuarioId(), c.getNombre(), c.getTelefono(), c.getClaseLicencia(),
-            c.getDescripcion(), c.isActivo(), lic, vs);
+            c.getDescripcion(), c.isActivo(), lic, vs, fotoUrl("conductores", c.getId(), c.getFotoRef()));
     }
 
     private VehiculoResponse respuesta(Vehiculo v) {
         EstadoDocumento per = permiso(v.getId()).map(EstadoDocumento::de).orElse(EstadoDocumento.SIN_DOCUMENTO);
         return new VehiculoResponse(v.getId(), v.getConductorId(), v.getMarcaModelo(), v.getPatente(), v.getAnio(),
-            v.getCapacidad(), v.getDescripcion(), v.isActivo(), per);
+            v.getCapacidad(), v.getDescripcion(), v.isActivo(), per, fotoUrl("vehiculos", v.getId(), v.getFotoRef()));
     }
 
     private DocumentoResponse respuesta(Documento d) {

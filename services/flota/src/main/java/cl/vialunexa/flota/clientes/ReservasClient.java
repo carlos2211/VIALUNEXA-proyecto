@@ -19,7 +19,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 public class ReservasClient {
 
-    record ViajesActivos(Long conductorId, List<String> codigos) {
+    /** Códigos de los viajes que aún no terminan y total de viajes en el historial */
+    public record Viajes(List<String> activos, long total) {
+    }
+
+    record Respuesta(List<String> codigos, Long total) {
     }
 
     private final RestClient http;
@@ -31,16 +35,20 @@ public class ReservasClient {
         this.http = RestClient.builder().requestFactory(fabrica).baseUrl(url).build();
     }
 
-    /** Códigos de los viajes del conductor que aún no terminan. Se reenvía el JWT del administrador. */
-    public List<String> viajesActivos(long conductorId, String token) {
+    /** Viajes del conductor o del vehículo (uno de los dos). Se reenvía el JWT del administrador. */
+    public Viajes viajes(Long conductorId, Long vehiculoId, String token) {
         try {
-            ViajesActivos r = http.get().uri("/api/reservas/activas?conductor={id}", conductorId)
+            Respuesta r = http.get()
+                .uri(u -> u.path("/api/reservas/activas")
+                    .queryParam(conductorId != null ? "conductor" : "vehiculo", conductorId != null ? conductorId : vehiculoId)
+                    .build())
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                .retrieve().body(ViajesActivos.class);
-            return r == null || r.codigos() == null ? List.of() : r.codigos();
+                .retrieve().body(Respuesta.class);
+            return r == null ? new Viajes(List.of(), 0)
+                : new Viajes(r.codigos() == null ? List.of() : r.codigos(), r.total() == null ? 0 : r.total());
         } catch (RestClientException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                "No fue posible comprobar los viajes del conductor en el servicio de reservas. Intenta nuevamente en unos segundos.");
+                "No fue posible comprobar los viajes en el servicio de reservas. Intenta nuevamente en unos segundos.");
         }
     }
 }
