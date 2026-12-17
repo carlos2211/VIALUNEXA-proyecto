@@ -10,6 +10,7 @@ Proyecto del Grupo 19 (Alberto Diaz, Carlos Orrego y Enzo Meschi) para Taller Ap
 > Los microservicios están en [`services/`](services/) (gateway, usuarios, catálogo, flota y reservas),
 > cada uno con sus pruebas, su Dockerfile y su despliegue continuo (Docker + GitHub Actions + Render):
 > ver [DESPLIEGUE.md](DESPLIEGUE.md).
+> La propuesta, los planes, el registro de cambios y la matriz de pruebas en producción están en [`docs/`](docs/README.md).
 
 ## Requisitos
 
