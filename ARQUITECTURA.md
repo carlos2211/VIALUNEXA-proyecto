@@ -206,10 +206,10 @@ flowchart TB
 | Componente | Implementado | Desplegado | Observaciones |
 |---|---|---|---|
 | Frontend | ✅ Sí | ✅ Render | Conectado al gateway (JWT). Búsqueda por código (F03), reemplazo de emergencia (F09), fotos de conductor y vehículo. |
-| api-gateway | ✅ Sí (4 pruebas) | ✅ Render | Rutas a los 4 servicios, validación del JWT y CORS. |
-| usuarios-service | ✅ Sí (7 pruebas) | ✅ Render | Registro, login con BCrypt, JWT RS256 y clave pública (JWKS). |
+| api-gateway | ✅ Sí (5 pruebas) | ✅ Render | Rutas a los 4 servicios, validación del JWT y CORS. |
+| usuarios-service | ✅ Sí (8 pruebas) | ✅ Render | Registro, login con BCrypt, JWT RS256 y clave pública (JWKS). |
 | catalogo-service | ✅ Sí (5 pruebas) | ✅ Render | Tarifas con historial (admin) y tipos de servicio; reemplaza a `vialunexa-api`. |
-| flota-service | ✅ Sí (11 pruebas) | ✅ Render | Fichas, vehículos, documentos, fotos, revisión, habilitación y desactivación. Archivos en Amazon S3 con copia en Oracle (BLOB); sin credenciales de S3 usa solo Oracle. |
+| flota-service | ✅ Sí (12 pruebas) | ✅ Render | Fichas, vehículos, documentos, fotos, revisión, habilitación y desactivación. Archivos en Amazon S3 con copia en Oracle (BLOB); sin credenciales de S3 usa solo Oracle. |
 | reservas-service | ✅ Sí (11 pruebas) | ✅ Render | Cotización, reservas, consulta por código (F03), asignación validada con flota y sin traslape, reemplazo de emergencia con historial (F09), estados, soporte. Correos simulados (Render gratuito bloquea SMTP; ver CP-INT-03). |
 | Oracle Autonomous Database | ✅ Sí | ✅ Oracle Cloud | Un esquema por servicio, creado con Flyway al desplegar. |
 

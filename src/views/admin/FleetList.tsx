@@ -39,16 +39,18 @@ const viajes = (n: number) => (n === 1 ? 'un viaje pendiente o en curso' : n + '
  * documentos y el historial. Eliminar solo se ofrece a conductores sin ningún viaje (registros de prueba o
  * duplicados). El servidor vuelve a validar ambas reglas.
  */
-function FleetActions({ entry, history, busy, onToggle, onDelete }: {
+function FleetActions({ entry, assigned, history, busy, onToggle, onDelete }: {
   entry: FleetEntry
-  /** Viajes del registro (todos los estados) */
+  /** Viajes asignados hoy al registro (todos los estados) */
+  assigned: Booking[]
+  /** Viajes en que participó, incluidos los que pasaron a otro por un reemplazo */
   history: Booking[]
   busy: boolean
   onToggle: () => void
   onDelete?: () => void
 }) {
   const off = entry.active === false
-  const active = history.filter(b => !isClosed(b.status))
+  const active = assigned.filter(b => !isClosed(b.status))
   const quien = entry.kind === 'driver' ? 'al conductor ' + entry.name : 'el vehículo ' + (entry.plate ?? entry.name)
   return (
     <>
@@ -87,15 +89,24 @@ interface Props {
 
 /** Listado de la flota: cada conductor junto al vehículo que registró */
 export function FleetList({ fleet, bookings, busy, onToggleActive, onDeleteDriver }: Props) {
-  const actions = (x: FleetEntry, onDelete?: () => void) => (
-    <FleetActions
-      entry={x}
-      history={bookings.filter(b => (x.kind === 'driver' ? b.driverId : b.vehicleId) === x.id)}
-      busy={busy}
-      onToggle={() => onToggleActive(x)}
-      onDelete={onDelete}
-    />
-  )
+  const actions = (x: FleetEntry, onDelete?: () => void) => {
+    const driver = x.kind === 'driver'
+    const assigned = bookings.filter(b => (driver ? b.driverId : b.vehicleId) === x.id)
+    // también cuentan los viajes que pasaron a otro por un reemplazo (el servidor los considera historial)
+    const replaced = bookings.filter(
+      b => !assigned.includes(b) && b.reassignments.some(r => (driver ? r.fromDriver : r.fromVehicle) === x.id),
+    )
+    return (
+      <FleetActions
+        entry={x}
+        assigned={assigned}
+        history={[...assigned, ...replaced]}
+        busy={busy}
+        onToggle={() => onToggleActive(x)}
+        onDelete={onDelete}
+      />
+    )
+  }
   const vehiclesOf = (d: FleetEntry) => (d.userId ? fleet.vehicles.filter(v => v.userId === d.userId) : [])
   const linked = new Set(fleet.drivers.flatMap(d => vehiclesOf(d).map(v => v.id)))
   // Vehículos sin conductor asociado (de la empresa o creados manualmente)
