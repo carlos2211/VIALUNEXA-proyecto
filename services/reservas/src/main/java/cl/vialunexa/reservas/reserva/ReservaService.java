@@ -3,7 +3,11 @@ package cl.vialunexa.reservas.reserva;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.Objects;
 import java.util.Set;
 
@@ -21,6 +25,7 @@ import cl.vialunexa.reservas.reserva.ReservaDtos.AsignacionRequest;
 import cl.vialunexa.reservas.reserva.ReservaDtos.AsignacionResponse;
 import cl.vialunexa.reservas.reserva.ReservaDtos.CotizacionRequest;
 import cl.vialunexa.reservas.reserva.ReservaDtos.CotizacionResponse;
+import cl.vialunexa.reservas.reserva.ReservaDtos.ReasignacionResponse;
 import cl.vialunexa.reservas.reserva.ReservaDtos.ReservaRequest;
 import cl.vialunexa.reservas.reserva.ReservaDtos.ReservaResponse;
 
@@ -46,7 +51,7 @@ public class ReservaService {
     private final ReservaRepository reservas;
     private final AsignacionRepository asignaciones;
     private final HistorialRepository historial;
-    private final PasajeroRepository pasajeros;
+    private final ReasignacionRepository reasignaciones;
     private final Bloqueos bloqueos;
     private final Notificador notificador;
     private final CatalogoClient catalogo;
@@ -55,12 +60,12 @@ public class ReservaService {
     private final int anticipacion;
 
     public ReservaService(ReservaRepository reservas, AsignacionRepository asignaciones, HistorialRepository historial,
-        PasajeroRepository pasajeros, Bloqueos bloqueos, Notificador notificador, CatalogoClient catalogo,
+        ReasignacionRepository reasignaciones, Bloqueos bloqueos, Notificador notificador, CatalogoClient catalogo,
         FlotaClient flota, @Value("${app.zona}") String zona, @Value("${app.anticipacion-minutos}") int anticipacion) {
         this.reservas = reservas;
         this.asignaciones = asignaciones;
         this.historial = historial;
-        this.pasajeros = pasajeros;
+        this.reasignaciones = reasignaciones;
         this.bloqueos = bloqueos;
         this.notificador = notificador;
         this.catalogo = catalogo;
@@ -108,10 +113,6 @@ public class ReservaService {
             r.contactoEmail() == null || r.contactoEmail().isBlank() ? null : r.contactoEmail().trim().toLowerCase(),
             r.notas() == null || r.notas().isBlank() ? null : r.notas().trim(), c.total()));
         historial.save(new HistorialEstado(reserva.getId(), Reserva.PENDIENTE, u.id()));
-        if (r.detallePasajeros() != null) {
-            r.detallePasajeros().forEach(p -> pasajeros.save(
-                new Pasajero(reserva.getId(), p.nombre().trim(), p.telefono(), p.requiereAsistencia())));
-        }
         notificador.avisar(reserva, "solicitud_recibida");
         return respuesta(reserva);
     }
@@ -128,7 +129,7 @@ public class ReservaService {
         } else {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Los conductores ven sus viajes en /api/servicios-asignados.");
         }
-        return lista.stream().map(this::respuesta).toList();
+        return respuestas(lista);
     }
 
     @Transactional(readOnly = true)
@@ -140,13 +141,42 @@ public class ReservaService {
         return respuesta(r);
     }
 
-    /** Viajes que el conductor aún tiene pendientes o en curso: flota-service lo consulta antes de eliminarlo */
-    public record ViajesActivos(long conductorId, List<String> codigos) {
+    /**
+     * F03: consulta por código de reserva. El cliente ve solo las suyas, el conductor las que tiene asignadas
+     * y el administrador todas; en cualquier otro caso se responde igual que si no existiera.
+     */
+    @Transactional(readOnly = true)
+    public ReservaResponse obtenerPorCodigo(String codigo, Usuario u) {
+        String limpio = codigo == null ? "" : codigo.trim().toUpperCase();
+        Reserva r = reservas.findByCodigo(limpio)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Reserva no encontrada."));
+        boolean visible = u.esAdmin()
+            || (u.esCliente() && r.getClienteId() == u.id())
+            || (u.esConductor() && asignadaA(r.getId(), flota.miConductorId(u.token())));
+        if (!visible) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Reserva no encontrada.");
+        }
+        return respuesta(r);
+    }
+
+    /**
+     * Viajes de un conductor o de un vehículo: códigos de los que aún no terminan y total del historial.
+     * flota-service lo consulta antes de desactivar (no puede tener viajes activos) o eliminar
+     * (no puede tener historial; en ese caso se desactiva).
+     */
+    public record ViajesRecurso(List<String> codigos, long total) {
     }
 
     @Transactional(readOnly = true)
-    public ViajesActivos viajesActivos(long conductorId) {
-        return new ViajesActivos(conductorId, reservas.activasDe(conductorId));
+    public ViajesRecurso viajesDe(Long conductorId, Long vehiculoId) {
+        if ((conductorId == null) == (vehiculoId == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica un conductor o un vehículo.");
+        }
+        return conductorId != null
+            ? new ViajesRecurso(reservas.activasDe(conductorId),
+                asignaciones.countByConductorId(conductorId) + reasignaciones.countByConductorAnterior(conductorId))
+            : new ViajesRecurso(reservas.activasDelVehiculo(vehiculoId),
+                asignaciones.countByVehiculoId(vehiculoId) + reasignaciones.countByVehiculoAnterior(vehiculoId));
     }
 
     /** Viajes asignados al conductor autenticado */
@@ -156,7 +186,7 @@ public class ReservaService {
         if (conductorId == null) {
             return List.of();
         }
-        return reservas.asignadasA(conductorId).stream().map(this::respuesta).toList();
+        return respuestas(reservas.asignadasA(conductorId));
     }
 
     // ------------------------------------------------------------------ asignación (F06)
@@ -165,12 +195,19 @@ public class ReservaService {
      * Asigna conductor y vehículo. Reglas: (1) flota-service confirma que están habilitados;
      * (2) no pueden tener otro viaje activo cuyo horario se traslape, incluida la espera.
      * Si alguna falla responde 409; si no, la reserva pasa a Confirmada.
+     * F09: con el viaje en curso solo se permite un reemplazo de emergencia, con motivo obligatorio.
+     * Todo cambio de un recurso ya asignado queda registrado en REASIGNACION.
      */
     @Transactional
     public ReservaResponse asignar(long reservaId, AsignacionRequest a, Usuario admin) {
         Reserva r = buscar(reservaId);
-        if (r.cerrada() || Reserva.EN_CURSO.equals(r.getEstado())) {
+        if (r.cerrada()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "No se puede reasignar una reserva " + r.getEstado().toLowerCase() + ".");
+        }
+        boolean enCurso = Reserva.EN_CURSO.equals(r.getEstado());
+        String motivo = a.motivo() == null || a.motivo().isBlank() ? null : a.motivo().trim();
+        if (enCurso && motivo == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Indica el motivo del reemplazo de emergencia.");
         }
         Long vehiculoId = "vehiculo".equals(r.getModalidad()) ? a.vehiculoId() : null;
         if ("vehiculo".equals(r.getModalidad()) && vehiculoId == null) {
@@ -197,11 +234,18 @@ public class ReservaService {
         if (asig == null) {
             asignaciones.save(new Asignacion(r.getId(), a.conductorId(), vehiculoId, r.getInicio(), r.getFinEstimado(), admin.id()));
         } else {
+            boolean cambia = !Objects.equals(asig.conductorId, a.conductorId()) || !Objects.equals(asig.vehiculoId, vehiculoId);
+            if (!cambia && enCurso) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Elige otro conductor o vehículo para el reemplazo.");
+            }
+            if (cambia) {
+                reasignaciones.save(new Reasignacion(r.getId(), asig, a.conductorId(), vehiculoId, r.getEstado(), motivo, admin.id()));
+            }
             asig.conductorId = a.conductorId();
             asig.vehiculoId = vehiculoId;
             asig.asignadoPor = admin.id();
         }
-        if (!Reserva.CONFIRMADA.equals(r.getEstado())) {
+        if (Reserva.PENDIENTE.equals(r.getEstado())) {
             cambiar(r, Reserva.CONFIRMADA, admin.id());
             notificador.avisar(r, "reserva_confirmada");
         }
@@ -305,11 +349,37 @@ public class ReservaService {
     }
 
     ReservaResponse respuesta(Reserva r) {
-        AsignacionResponse a = asignaciones.findByReservaId(r.getId())
-            .map(x -> new AsignacionResponse(x.conductorId, x.vehiculoId, x.inicio, x.fin)).orElse(null);
-        return new ReservaResponse(r.getId(), r.getCodigo(), r.getClienteId(), r.getTipoServicioId(), r.getModalidad(),
-            r.getInicio(), r.getFinEstimado(), r.getOrigen(), r.getDestino(), r.getTrayecto(), r.getKm(),
-            r.getMinutosEspera(), r.getPasajeros(), r.getContactoNombre(), r.getContactoTelefono(), r.getContactoEmail(),
-            r.getNotas(), r.getPrecio(), r.getEstado(), r.getCreadoEn(), a);
+        return respuestas(List.of(r)).get(0);
+    }
+
+    /** Arma las respuestas cargando asignaciones y reemplazos en lote (no una consulta por reserva) */
+    List<ReservaResponse> respuestas(List<Reserva> lista) {
+        if (lista.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = lista.stream().map(Reserva::getId).toList();
+        Map<Long, Asignacion> asig = porLotes(ids, asignaciones::findByReservaIdIn).stream()
+            .collect(Collectors.toMap(x -> x.reservaId, Function.identity()));
+        Map<Long, List<ReasignacionResponse>> rea = porLotes(ids, reasignaciones::findByReservaIdInOrderByCreadoEn).stream()
+            .collect(Collectors.groupingBy(x -> x.reservaId, Collectors.mapping(
+                x -> new ReasignacionResponse(x.creadoEn, x.estadoReserva, x.conductorAnterior, x.vehiculoAnterior,
+                    x.conductorNuevo, x.vehiculoNuevo, x.motivo), Collectors.toList())));
+        return lista.stream().map(r -> {
+            Asignacion x = asig.get(r.getId());
+            AsignacionResponse a = x == null ? null : new AsignacionResponse(x.conductorId, x.vehiculoId, x.inicio, x.fin);
+            return new ReservaResponse(r.getId(), r.getCodigo(), r.getClienteId(), r.getTipoServicioId(), r.getModalidad(),
+                r.getInicio(), r.getFinEstimado(), r.getOrigen(), r.getDestino(), r.getTrayecto(), r.getKm(),
+                r.getMinutosEspera(), r.getPasajeros(), r.getContactoNombre(), r.getContactoTelefono(), r.getContactoEmail(),
+                r.getNotas(), r.getPrecio(), r.getEstado(), r.getCreadoEn(), a, rea.getOrDefault(r.getId(), List.of()));
+        }).toList();
+    }
+
+    /** Oracle admite hasta 1000 valores en un IN: se consulta en lotes */
+    private static <T> List<T> porLotes(List<Long> ids, Function<List<Long>, List<T>> consulta) {
+        List<T> todo = new ArrayList<>();
+        for (int i = 0; i < ids.size(); i += 500) {
+            todo.addAll(consulta.apply(ids.subList(i, Math.min(ids.size(), i + 500))));
+        }
+        return todo;
     }
 }
