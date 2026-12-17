@@ -135,7 +135,7 @@ export default function App() {
         {role === 'cliente' && (
           <>
             <BookView hidden={view !== 'book'} onReserved={b => onReserved(b.id)} />
-            <DashboardView hidden={view !== 'dashboard'} justCreated={justCreated} onNew={() => setView('book')} />
+            <DashboardView hidden={view !== 'dashboard'} justCreated={justCreated} />
             <ProfileView hidden={view !== 'profile'} />
           </>
         )}
