@@ -11,10 +11,9 @@ interface Props {
   hidden: boolean
   /** Código de la reserva recién creada, para destacarla */
   justCreated: string
-  onNew: () => void
 }
 
-export function DashboardView({ hidden, justCreated, onNew }: Props) {
+export function DashboardView({ hidden, justCreated }: Props) {
   // reservas-service entrega solo las reservas del cliente conectado
   const { bookings: mine, fleet, loading, setBookingStatus } = useAppData()
   const { user } = useAuth()
@@ -37,9 +36,6 @@ export function DashboardView({ hidden, justCreated, onNew }: Props) {
         ) : (
           <p className="hint">Aquí puedes seguir el estado de tus solicitudes y ver el conductor asignado.</p>
         )}
-        <button type="button" className="primary full" onClick={onNew}>
-          Cotizar un nuevo viaje
-        </button>
       </div>
 
       <CodeLookup hint="Ingresa el código que recibiste al enviar la solicitud (por ejemplo, RC-M1ABC2D) para ver su estado y detalle." />
